@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سعر الذهب</title>
+<style>
+:root{--bg:#faf7f0;--card:#fff;--tx:#222;--mut:#777;--ac:#b8860b;--g:#1a8a3a;--r:#c62828;--bd:#e5dfd0}
+@media(prefers-color-scheme:dark){:root{--bg:#161512;--card:#211f1a;--tx:#eee;--mut:#999;--ac:#e0b040;--g:#4cc26a;--r:#ef6a6a;--bd:#38342b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,sans-serif;padding-bottom:70px}
+header{padding:14px 16px;font-weight:700;font-size:18px;color:var(--ac)}
+.pg{display:none;padding:0 12px}.pg.on{display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.big{font-size:28px;font-weight:700}
+.mut{color:var(--mut);font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+.g{color:var(--g)}.r{color:var(--r)}
+input,select,textarea,button{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);width:100%}
+button{background:var(--ac);color:#fff;border:0;font-weight:700;width:auto}
+button.sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+button.del{background:transparent;color:var(--r);padding:4px 8px;border:0}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{width:auto;padding:6px 12px;background:transparent;color:var(--tx);border:1px solid var(--bd);font-weight:400}
+.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:transparent;color:var(--mut);border-radius:0;padding:14px 4px}
+nav button.on{color:var(--ac)}
+.warn{color:var(--r);font-size:13px;margin:6px 0}
+hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
+</style>
+</head>
+<body>
+<header>🪙 سعر الذهب</header>
+
+<!-- الأسعار -->
+<div id="p-prices" class="pg on">
+  <div class="card">
+    <div class="mut">عيار 21 (جرام)</div><div class="big" id="p21">--</div>
+    <hr>
+    <div class="mut">عيار 24 (جرام)</div><div class="big" id="p24">--</div>
+    <hr>
+    <div class="mut" id="pchg"></div>
+    <div class="mut" id="pfetch"></div>
+    <div class="warn" id="err"></div>
+    <div style="margin-top:10px"><button onclick="load()">تحديث</button></div>
+  </div>
+</div>
+
+<!-- الحاسبة -->
+<div id="p-calc" class="pg">
+  <div class="card">
+    <label>العيار</label>
+    <select id="c-k" onchange="calcPrefill()"><option value="21">21</option><option value="24">24</option></select>
+    <label>الوزن (جرام)</label>
+    <div class="chips" id="c-chips"></div>
+    <input id="c-w" type="number" inputmode="decimal" step="any" oninput="calcPrefill(true)">
+    <label>المصنعية للجرام (جنيه)</label>
+    <input id="c-m" type="number" inputmode="decimal" step="any" oninput="calc()">
+    <div class="mut" id="c-mn"></div>
+    <hr>
+    <div class="row"><span>سعر الجرام</span><b id="c-pg">--</b></div>
+    <div class="row"><span>الجرام بعد المصنعية</span><b id="c-pm">--</b></div>
+    <div class="row"><span>إجمالي سعر الشراء</span><b class="big" id="c-t">--</b></div>
+  </div>
+</div>
+
+<!-- المقتنيات -->
+<div id="p-hold" class="pg">
+  <div class="card" id="h-sum"></div>
+  <div class="card">
+    <b>إضافة سبيكة</b>
+    <label>العيار</label>
+    <select id="h-k"><option value="21">21</option><option value="24">24</option></select>
+    <label>الوزن (جرام)</label><input id="h-w" type="number" inputmode="decimal" step="any">
+    <label>تاريخ الشراء</label><input id="h-d" type="date">
+    <label>سعر الشراء الإجمالي (اللي دفعته فعلاً)</label><input id="h-p" type="number" inputmode="decimal" step="any">
+    <label>ملاحظة (اختياري: رقم السبيكة، الفرع)</label><input id="h-n" type="text">
+    <div style="margin-top:10px"><button onclick="addHold()">إضافة</button></div>
+  </div>
+  <div id="h-list"></div>
+  <div class="card">
+    <b>نسخة احتياطية</b>
+    <div class="mut">البيانات محفوظة على الموبايل بس. صدّر نسخة بشكل دوري.</div>
+    <textarea id="bk" rows="4" placeholder="هنا يظهر ملف النسخة، أو الصق نسخة قديمة عشان تستوردها"></textarea>
+    <div class="row" style="justify-content:flex-start;flex-wrap:wrap">
+      <button onclick="expo()">تصدير</button>
+      <button class="sec" onclick="shareBk()">مشاركة</button>
+      <button class="sec" onclick="impo()">استيراد</button>
+    </div>
+  </div>
+  <div class="card">
+    <b>فرق البيع (جنيه للجرام)</b>
+    <div class="mut">المبلغ اللي بيتخصم من سعر السوق لما بتبيع. بيتحط في settings.json.</div>
+    <div class="mut" id="h-spr"></div>
+  </div>
+</div>
+
+<nav>
+  <button class="on" onclick="tab('prices',this)">الأسعار</button>
+  <button onclick="tab('calc',this)">حاسبة</button>
+  <button onclick="tab('hold',this)">مقتنياتي</button>
+</nav>
+
+<script>
+// غيّر USERNAME لاسم حسابك على GitHub
+const BASE = "https://raw.githubusercontent.com/USERNAME/egypt-gold-prices/main/";
+const WEIGHTS = [1, 2.5, 5, 10, 20, 31.1, 50, 100];
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d){ try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v } catch(e){ return d } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)) } catch(e){} }
+};
+let prices = LS.get('prices', null);
+let settings = LS.get('settings', {making_charges:{}, sell_spread:{}});
+let hold = LS.get('hold', []);
+let fetchedAt = LS.get('fetchedAt', null);
+
+const fmt = n => Number(n).toLocaleString('en-US', {maximumFractionDigits: 0});
+const fmt2 = n => Number(n).toLocaleString('en-US', {maximumFractionDigits: 2});
+const price = k => prices ? Number(prices['karat_' + k]) : 0;
+const spread = k => Number((settings.sell_spread || {})[k]) || 0;
+
+function tab(n, btn){
+  document.querySelectorAll('.pg').forEach(p => p.classList.remove('on'));
+  $('p-' + n).classList.add('on');
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  if (n === 'calc') calcPrefill();
+  if (n === 'hold') renderHold();
+}
+
+async function getJson(name){
+  const r = await fetch(BASE + name + '?t=' + Date.now());
+  if (!r.ok) throw new Error(name);
+  return r.json();
+}
+
+async function load(){
+  let ok = true;
+  try {
+    const p = await getJson('prices.json');
+    if (Number(p.karat_21) > 0 && Number(p.karat_24) > 0){
+      prices = p; LS.set('prices', p);
+      fetchedAt = new Date().toISOString(); LS.set('fetchedAt', fetchedAt);
+    } else ok = false;
+  } catch(e){ ok = false }
+  try {
+    const s = await getJson('settings.json');
+    settings = s; LS.set('settings', s);
+  } catch(e){}
+  $('err').textContent = ok ? '' : 'تعذر التحديث، معروض آخر سعر محفوظ';
+  renderPrices(); calcPrefill(); renderHold();
+}
+
+function renderPrices(){
+  if (!prices){ $('p21').textContent = $('p24').textContent = '--'; return }
+  $('p21').textContent = fmt(price(21)) + ' ج';
+  $('p24').textContent = fmt(price(24)) + ' ج';
+  const d = new Date(prices.updated_at);
+  $('pchg').textContent = isNaN(d) ? '' : 'آخر تغيير في السعر: ' + d.toLocaleString('ar-EG');
+  if (fetchedAt){
+    const mins = Math.round((Date.now() - new Date(fetchedAt)) / 60000);
+    $('pfetch').textContent = 'آخر فحص ناجح من التطبيق: منذ ' + (mins < 1 ? 'لحظات' : mins + ' دقيقة');
+  }
+}
+
+/* الحاسبة */
+function makingFor(k, w){
+  const m = (settings.making_charges || {})[k] || {};
+  return m[String(w)] !== undefined ? Number(m[String(w)]) : Number(m.default) || 0;
+}
+function calcPrefill(fromWeight){
+  const k = $('c-k').value;
+  const w = Number($('c-w').value) || 0;
+  $('c-chips').innerHTML = '';
+  WEIGHTS.forEach(x => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (x === w ? ' on' : '');
+    b.textContent = x;
+    b.onclick = () => { $('c-w').value = x; calcPrefill() };
+    $('c-chips').appendChild(b);
+  });
+  $('c-m').value = makingFor(k, w);
+  $('c-mn').textContent = 'جدول المصنعية آخر تعديل: ' + (settings.updated || '--');
+  calc();
+}
+function calc(){
+  const k = $('c-k').value, w = Number($('c-w').value) || 0, m = Number($('c-m').value) || 0;
+  const p = price(k);
+  $('c-pg').textContent = p ? fmt(p) + ' ج' : '--';
+  $('c-pm').textContent = p ? fmt(p + m) + ' ج' : '--';
+  $('c-t').textContent = (p && w) ? fmt(w * (p + m)) + ' ج' : '--';
+}
+
+/* المقتنيات */
+function addHold(){
+  const w = Number($('h-w').value), p = Number($('h-p').value);
+  if (!(w > 0) || !(p > 0)){ alert('اكتب الوزن وسعر الشراء'); return }
+  hold.push({
+    id: Date.now(), k: $('h-k').value, w: w, p: p,
+    d: $('h-d').value || new Date().toISOString().slice(0, 10), n: $('h-n').value.trim()
+  });
+  LS.set('hold', hold);
+  ['h-w', 'h-p', 'h-n'].forEach(i => $(i).value = '');
+  renderHold();
+}
+function delHold(id){
+  if (!confirm('حذف السبيكة دي؟')) return;
+  hold = hold.filter(x => x.id !== id); LS.set('hold', hold); renderHold();
+}
+function pl(v){ return (v >= 0 ? '+' : '−') + fmt(Math.abs(v)) }
+function renderHold(){
+  if (!$('h-d').value) $('h-d').value = new Date().toISOString().slice(0, 10);
+  let paid = 0, cur = 0, net = 0;
+  const g = {21: {w: 0, p: 0}, 24: {w: 0, p: 0}};
+  hold.forEach(x => {
+    paid += x.p; cur += x.w * price(x.k); net += x.w * (price(x.k) - spread(x.k));
+    g[x.k].w += x.w; g[x.k].p += x.p;
+  });
+  const diff = cur - paid, pct = paid ? diff / paid * 100 : 0;
+  const diffNet = net - paid, pctNet = paid ? diffNet / paid * 100 : 0;
+  let h = '<div class="row"><span>إجمالي اللي دفعته</span><b>' + fmt(paid) + ' ج</b></div>' +
+    '<div class="row"><span>القيمة الحالية (سعر السوق)</span><b>' + fmt(cur) + ' ج</b></div>' +
+    '<div class="row"><span>الصافي</span><b class="big ' + (diff >= 0 ? 'g' : 'r') + '">' + pl(diff) + ' ج (' + fmt2(pct) + '%)</b></div>' +
+    '<div class="' + (diff >= 0 ? 'g' : 'r') + '">' + (hold.length ? (diff >= 0 ? '✅ كسبان' : '❌ خسران') : '') + '</div><hr>' +
+    '<div class="row"><span>صافي لو بعت دلوقتي (بعد فرق البيع)</span><b class="' + (diffNet >= 0 ? 'g' : 'r') + '">' + pl(diffNet) + ' ج (' + fmt2(pctNet) + '%)</b></div><hr>';
+  [21, 24].forEach(k => {
+    if (g[k].w > 0){
+      const avg = g[k].p / g[k].w;
+      h += '<div class="mut">عيار ' + k + ': ' + fmt2(g[k].w) + ' جرام، متوسط الشراء ' + fmt(avg) +
+        ' ج/جرام، سعر التعادل للبيع ' + fmt(avg + spread(k)) + ' ج/جرام</div>';
+    }
+  });
+  $('h-sum').innerHTML = h;
+  $('h-spr').textContent = 'عيار 21: ' + spread(21) + ' ج | عيار 24: ' + spread(24) + ' ج';
+
+  const list = $('h-list'); list.innerHTML = '';
+  hold.slice().sort((a, b) => b.d.localeCompare(a.d)).forEach(x => {
+    const v = x.w * price(x.k), d = v - x.p;
+    const c = document.createElement('div'); c.className = 'card';
+    const top = document.createElement('div'); top.className = 'row';
+    const t = document.createElement('b'); t.textContent = 'عيار ' + x.k + ' — ' + fmt2(x.w) + ' جرام';
+    const b = document.createElement('button'); b.className = 'del'; b.textContent = 'حذف'; b.onclick = () => delHold(x.id);
+    top.append(t, b);
+    const body = document.createElement('div');
+    body.innerHTML = '<div class="mut"></div><div class="row"><span>دفعت</span><b>' + fmt(x.p) + ' ج</b></div>' +
+      '<div class="row"><span>قيمتها الآن</span><b>' + fmt(v) + ' ج</b></div>' +
+      '<div class="row"><span>الصافي</span><b class="' + (d >= 0 ? 'g' : 'r') + '">' + pl(d) + ' ج</b></div>';
+    body.firstChild.textContent = x.d + (x.n ? ' — ' + x.n : '');
+    c.append(top, body); list.appendChild(c);
+  });
+}
+
+/* نسخة احتياطية */
+function expo(){ $('bk').value = JSON.stringify(hold); $('bk').select() }
+function shareBk(){
+  expo();
+  if (window.Android && Android.share) Android.share($('bk').value);
+  else if (navigator.clipboard) navigator.clipboard.writeText($('bk').value);
+}
+function impo(){
+  try {
+    const a = JSON.parse($('bk').value);
+    if (!Array.isArray(a)) throw 0;
+    a.forEach(x => { if (!(x.w > 0) || !(x.p > 0) || !['21', '24'].includes(String(x.k))) throw 0; x.k = String(x.k); x.id = x.id || Date.now() + Math.random() });
+    if (!confirm('هيتم استبدال المقتنيات الحالية بـ ' + a.length + ' سبيكة. متابعة؟')) return;
+    hold = a; LS.set('hold', hold); renderHold();
+  } catch(e){ alert('الملف غير صالح') }
+}
+
+renderPrices(); calcPrefill(); renderHold(); load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>
