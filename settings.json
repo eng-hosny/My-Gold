@@ -1,0 +1,8 @@
+{
+  "updated": "لم تُحدَّد بعد",
+  "making_charges": {
+    "21": { "default": 0 },
+    "24": { "default": 0 }
+  },
+  "sell_spread": { "21": 0, "24": 0 }
+}

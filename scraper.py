@@ -1,0 +1,83 @@
+import json, re, sys, os
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import requests
+from bs4 import BeautifulSoup
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8",
+}
+
+# المصادر بالترتيب: أول مصدر يطلع أرقام سليمة هو اللي بيتاخد.
+# لإضافة مصدر ثاني انسخ نفس الشكل وغيّر الرابط والـ regex.
+SOURCES = [
+    {
+        "name": "edahabapp",
+        "url": "https://edahabapp.com/",
+        "k24": r"عيار\s*24[^\d]*([\d,]+)",
+        "k21": r"عيار\s*21[^\d]*([\d,]+)",
+    },
+]
+
+
+def fetch(src):
+    r = requests.get(src["url"], headers=HEADERS, timeout=20)
+    r.raise_for_status()
+    text = BeautifulSoup(r.text, "html.parser").get_text(" ", strip=True)
+    out = {}
+    for key in ("k21", "k24"):
+        m = re.search(src[key], text)
+        out[key] = int(m.group(1).replace(",", "")) if m else None
+    return out
+
+
+def valid(v):
+    a, b = v["k21"], v["k24"]
+    if not a or not b:
+        return False
+    if not (500 < a < 100000 and 500 < b < 100000):
+        return False
+    # 24 لازم تبقى حوالي 21 × 8/7، ده بيكشف لو الـ regex سحب رقم غلط
+    return abs(b / a - 8 / 7) < 0.04
+
+
+def main():
+    result = None
+    for src in SOURCES:
+        try:
+            v = fetch(src)
+            if valid(v):
+                result = (src["name"], v)
+                break
+            print(f"[{src['name']}] قيم غير سليمة: {v}")
+        except Exception as e:
+            print(f"[{src['name']}] فشل: {e}")
+
+    if not result:
+        print("كل المصادر فشلت، prices.json لم يتغير")
+        sys.exit(1)
+
+    name, v = result
+    if os.path.exists("prices.json"):
+        try:
+            old = json.load(open("prices.json", encoding="utf-8"))
+            if int(old.get("karat_21", 0)) == v["k21"] and int(old.get("karat_24", 0)) == v["k24"]:
+                print("الأسعار لم تتغير")
+                return
+        except Exception:
+            pass
+
+    data = {
+        "updated_at": datetime.now(ZoneInfo("Africa/Cairo")).isoformat(timespec="seconds"),
+        "source": name,
+        "karat_21": v["k21"],
+        "karat_24": v["k24"],
+    }
+    with open("prices.json", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    print("تم التحديث:", data)
+
+
+if __name__ == "__main__":
+    main()
