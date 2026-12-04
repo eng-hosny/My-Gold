@@ -74,9 +74,10 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
     <b>إضافة سبيكة</b>
     <label>العيار</label>
     <select id="h-k"><option value="21">21</option><option value="24">24</option></select>
-    <label>الوزن (جرام)</label><input id="h-w" type="number" inputmode="decimal" step="any">
+    <label>وزن القطعة الواحدة (جرام)</label><input id="h-w" type="number" inputmode="decimal" step="any">
+    <label>الكمية (عدد القطع)</label><input id="h-q" type="number" inputmode="numeric" min="1" step="1" value="1">
     <label>تاريخ الشراء</label><input id="h-d" type="date">
-    <label>سعر الشراء الإجمالي (اللي دفعته فعلاً)</label><input id="h-p" type="number" inputmode="decimal" step="any">
+    <label>إجمالي اللي دفعته فعلاً (لكل الكمية)</label><input id="h-p" type="number" inputmode="decimal" step="any">
     <label>ملاحظة (اختياري: رقم السبيكة، الفرع)</label><input id="h-n" type="text">
     <div style="margin-top:10px"><button onclick="addHold()">إضافة</button></div>
   </div>
@@ -221,15 +222,17 @@ function calc(){
 }
 
 /* المقتنيات */
+const qty = x => Number(x.q) > 0 ? Number(x.q) : 1;
+const gramsOf = x => x.w * qty(x);
 function addHold(){
-  const w = Number($('h-w').value), p = Number($('h-p').value);
-  if (!(w > 0) || !(p > 0)){ alert('اكتب الوزن وسعر الشراء'); return }
+  const w = Number($('h-w').value), p = Number($('h-p').value), q = Math.floor(Number($('h-q').value) || 1);
+  if (!(w > 0) || !(p > 0) || q < 1){ alert('اكتب الوزن والكمية وسعر الشراء'); return }
   hold.push({
-    id: Date.now(), k: $('h-k').value, w: w, p: p,
+    id: Date.now(), k: $('h-k').value, w: w, q: q, p: p,
     d: $('h-d').value || new Date().toISOString().slice(0, 10), n: $('h-n').value.trim()
   });
   LS.set('hold', hold);
-  ['h-w', 'h-p', 'h-n'].forEach(i => $(i).value = '');
+  ['h-w', 'h-p', 'h-n'].forEach(i => $(i).value = ''); $('h-q').value = 1;
   renderHold();
 }
 function delHold(id){
@@ -242,8 +245,9 @@ function renderHold(){
   let paid = 0, cur = 0, net = 0;
   const g = {21: {w: 0, p: 0}, 24: {w: 0, p: 0}};
   hold.forEach(x => {
-    paid += x.p; cur += x.w * price(x.k); net += x.w * (price(x.k) - spread(x.k));
-    g[x.k].w += x.w; g[x.k].p += x.p;
+    const gr = gramsOf(x);
+    paid += x.p; cur += gr * price(x.k); net += gr * (price(x.k) - spread(x.k));
+    g[x.k].w += gr; g[x.k].p += x.p;
   });
   const diff = cur - paid, pct = paid ? diff / paid * 100 : 0;
   const diffNet = net - paid, pctNet = paid ? diffNet / paid * 100 : 0;
@@ -264,10 +268,10 @@ function renderHold(){
 
   const list = $('h-list'); list.innerHTML = '';
   hold.slice().sort((a, b) => b.d.localeCompare(a.d)).forEach(x => {
-    const v = x.w * price(x.k), d = v - x.p;
+    const v = gramsOf(x) * price(x.k), d = v - x.p;
     const c = document.createElement('div'); c.className = 'card';
     const top = document.createElement('div'); top.className = 'row';
-    const t = document.createElement('b'); t.textContent = 'عيار ' + x.k + ' — ' + fmt2(x.w) + ' جرام';
+    const t = document.createElement('b'); t.textContent = 'عيار ' + x.k + ' — ' + (qty(x) > 1 ? fmt2(x.w) + ' جرام × ' + qty(x) + ' = ' + fmt2(gramsOf(x)) + ' جرام' : fmt2(x.w) + ' جرام');
     const b = document.createElement('button'); b.className = 'del'; b.textContent = 'حذف'; b.onclick = () => delHold(x.id);
     top.append(t, b);
     const body = document.createElement('div');
@@ -290,7 +294,7 @@ function impo(){
   try {
     const a = JSON.parse($('bk').value);
     if (!Array.isArray(a)) throw 0;
-    a.forEach(x => { if (!(x.w > 0) || !(x.p > 0) || !['21', '24'].includes(String(x.k))) throw 0; x.k = String(x.k); x.id = x.id || Date.now() + Math.random() });
+    a.forEach(x => { if (!(x.w > 0) || !(x.p > 0) || !['21', '24'].includes(String(x.k))) throw 0; x.k = String(x.k); x.q = qty(x); x.id = x.id || Date.now() + Math.random() });
     if (!confirm('هيتم استبدال المقتنيات الحالية بـ ' + a.length + ' سبيكة. متابعة؟')) return;
     hold = a; LS.set('hold', hold); renderHold();
   } catch(e){ alert('الملف غير صالح') }
