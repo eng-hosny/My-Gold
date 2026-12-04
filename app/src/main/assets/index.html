@@ -63,6 +63,7 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
     <div class="row"><span>سعر الجرام</span><b id="c-pg">--</b></div>
     <div class="row"><span>الجرام بعد المصنعية</span><b id="c-pm">--</b></div>
     <div class="row"><span>إجمالي سعر الشراء</span><b class="big" id="c-t">--</b></div>
+    <div class="row"><span>سعر إعادة البيع</span><b id="c-rs">--</b></div>
   </div>
 </div>
 
@@ -175,15 +176,26 @@ function renderPrices(){
 }
 
 /* الحاسبة */
+function prodFor(k, w){
+  const ps = (settings.products || []).filter(x => Number(x.karat) === Number(k) && x.making !== null && x.making !== undefined);
+  if (!ps.length || !(w > 0)) return null;
+  const exact = ps.find(x => Number(x.grams) === Number(w));
+  if (exact) return {p: exact, exact: true};
+  const near = ps.slice().sort((a, b) => Math.abs(a.grams - w) - Math.abs(b.grams - w))[0];
+  return {p: near, exact: false};
+}
 function makingFor(k, w){
+  const r = prodFor(k, w);
+  if (r) return Number(r.p.making);
   const m = (settings.making_charges || {})[k] || {};
-  return m[String(w)] !== undefined ? Number(m[String(w)]) : Number(m.default) || 0;
+  return Number(m.default) || 0;
 }
 function calcPrefill(fromWeight){
   const k = $('c-k').value;
   const w = Number($('c-w').value) || 0;
   $('c-chips').innerHTML = '';
-  WEIGHTS.forEach(x => {
+  const ws = [...new Set((settings.products || []).filter(x => Number(x.karat) === Number(k)).map(x => Number(x.grams)))].sort((a, b) => a - b);
+  (ws.length ? ws : WEIGHTS).forEach(x => {
     const b = document.createElement('button');
     b.className = 'chip' + (x === w ? ' on' : '');
     b.textContent = x;
@@ -191,7 +203,10 @@ function calcPrefill(fromWeight){
     $('c-chips').appendChild(b);
   });
   $('c-m').value = makingFor(k, w);
-  $('c-mn').textContent = 'جدول المصنعية آخر تعديل: ' + (settings.updated || '--');
+  const r = prodFor(k, w);
+  $('c-mn').textContent = !r ? 'اختر وزن لتظهر المصنعية تلقائياً'
+    : r.exact ? 'مصنعية BTC لهذا الوزن (آخر تعديل: ' + (settings.updated || '--') + ')'
+    : 'وزن غير معتمد، المصنعية تقريبية من أقرب وزن (' + r.p.grams + ' جرام)';
   calc();
 }
 function calc(){
@@ -200,6 +215,9 @@ function calc(){
   $('c-pg').textContent = p ? fmt(p) + ' ج' : '--';
   $('c-pm').textContent = p ? fmt(p + m) + ' ج' : '--';
   $('c-t').textContent = (p && w) ? fmt(w * (p + m)) + ' ج' : '--';
+  const r = prodFor(k, w), b = bprice(k);
+  const ok = r && r.exact && r.p.refund !== null && r.p.refund !== undefined && b > 0;
+  $('c-rs').textContent = ok ? fmt(w * (b + Number(r.p.refund))) + ' ج' : '--';
 }
 
 /* المقتنيات */
