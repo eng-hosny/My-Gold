@@ -97,8 +97,15 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
   </div>
 </div>
 
+<!-- سبائك وجنيهات -->
+<div id="p-prod" class="pg">
+  <div class="mut" style="margin:0 4px 8px" id="prod-note"></div>
+  <div id="prod-list"></div>
+</div>
+
 <nav>
   <button class="on" onclick="tab('prices',this)">الأسعار</button>
+  <button onclick="tab('prod',this)">سبائك</button>
   <button onclick="tab('calc',this)">حاسبة</button>
   <button onclick="tab('hold',this)">مقتنياتي</button>
 </nav>
@@ -129,6 +136,7 @@ function tab(n, btn){
   btn.classList.add('on');
   if (n === 'calc') calcPrefill();
   if (n === 'hold') renderHold();
+  if (n === 'prod') renderProd();
 }
 
 async function getJson(name){
@@ -151,7 +159,7 @@ async function load(){
     settings = s; LS.set('settings', s);
   } catch(e){}
   $('err').textContent = ok ? '' : 'تعذر التحديث، معروض آخر سعر محفوظ';
-  renderPrices(); calcPrefill(); renderHold();
+  renderPrices(); calcPrefill(); renderHold(); renderProd();
 }
 
 function renderPrices(){
@@ -270,7 +278,39 @@ function impo(){
   } catch(e){ alert('الملف غير صالح') }
 }
 
-renderPrices(); calcPrefill(); renderHold(); load();
+/* سبائك BTC والجنيهات */
+const bprice = k => prices ? Number(prices['karat_' + k + '_buy']) || 0 : 0;
+function renderProd(){
+  const box = $('prod-list'); box.innerHTML = '';
+  $('prod-note').textContent = 'المصنعيات آخر تعديل: ' + (settings.updated || '--') + '. سعر الجرام من السوق، والمصنعية من الشركة.';
+  const groups = [['bars', 'سبائك BTC (عيار 24)'], ['coins', 'الجنيهات الذهب (عيار 21)']];
+  const prods = settings.products || [];
+  groups.forEach(([g, title]) => {
+    const items = prods.filter(x => x.group === g);
+    if (!items.length) return;
+    const t = document.createElement('div'); t.className = 'mut'; t.style.margin = '10px 4px 6px'; t.textContent = title;
+    box.appendChild(t);
+    items.forEach(x => {
+      const p = price(x.karat), b = bprice(x.karat);
+      const hasMk = x.making !== null && x.making !== undefined;
+      const hasRf = hasMk && x.refund !== null && x.refund !== undefined && b > 0;
+      const total = x.grams * (p + (hasMk ? Number(x.making) : 0));
+      const resale = hasRf ? x.grams * (b + Number(x.refund)) : 0;
+      const c = document.createElement('div'); c.className = 'card';
+      const nm = document.createElement('b'); nm.textContent = x.name;
+      c.appendChild(nm);
+      const d = document.createElement('div');
+      d.innerHTML =
+        '<div class="row"><span>مصنعية الجرام</span><b>' + (hasMk ? fmt2(x.making) + ' ج' : 'غير مُدخلة') + '</b></div>' +
+        '<div class="row"><span>' + (hasMk ? 'السعر شامل المصنعية والضريبة' : 'السعر بدون مصنعية') + '</span><b class="big">' + (p ? fmt(total) + ' ج' : '--') + '</b></div>' +
+        '<div class="row"><span>سعر إعادة البيع</span><b>' + (hasRf ? fmt(resale) + ' ج' : '--') + '</b></div>' +
+        (hasRf ? '<div class="row"><span>الفرق لو بعت فوراً</span><b class="r">' + fmt(total - resale) + ' ج</b></div>' : '');
+      c.appendChild(d); box.appendChild(c);
+    });
+  });
+}
+
+renderPrices(); calcPrefill(); renderHold(); renderProd(); load();
 setInterval(load, 5 * 60 * 1000);
 </script>
 </body>
