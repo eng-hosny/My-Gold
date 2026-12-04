@@ -29,6 +29,18 @@ nav button{flex:1;background:transparent;color:var(--mut);border-radius:0;paddin
 nav button.on{color:var(--ac)}
 .warn{color:var(--r);font-size:13px;margin:6px 0}
 hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
+
+.inv{border-inline-start:5px solid var(--bd)}
+.inv.win{border-inline-start-color:var(--g)}.inv.loss{border-inline-start-color:var(--r)}
+.head{cursor:pointer}
+.chev{display:inline-block;transition:transform .3s;color:var(--mut)}.chev.open{transform:rotate(180deg)}
+.slide{max-height:0;overflow:hidden;transition:max-height .3s ease}
+.itm{border-top:1px dashed var(--bd);padding-top:8px;margin-top:8px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;overflow:auto}
+.modal.on{display:block}
+.sheet{background:var(--bg);margin:16px 10px 40px;border-radius:14px;padding:14px}
+.sheet .card{margin:10px 0}
 </style>
 </head>
 <body>
@@ -67,21 +79,14 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
   </div>
 </div>
 
-<!-- المقتنيات -->
+<!-- المقتنيات (الفواتير) -->
 <div id="p-hold" class="pg">
-  <div class="card" id="h-sum"></div>
-  <div class="card">
-    <b>إضافة سبيكة</b>
-    <label>العيار</label>
-    <select id="h-k"><option value="21">21</option><option value="24">24</option></select>
-    <label>وزن القطعة الواحدة (جرام)</label><input id="h-w" type="number" inputmode="decimal" step="any">
-    <label>الكمية (عدد القطع)</label><input id="h-q" type="number" inputmode="numeric" min="1" step="1" value="1">
-    <label>تاريخ الشراء</label><input id="h-d" type="date">
-    <label>إجمالي اللي دفعته فعلاً (لكل الكمية)</label><input id="h-p" type="number" inputmode="decimal" step="any">
-    <label>ملاحظة (اختياري: رقم السبيكة، الفرع)</label><input id="h-n" type="text">
-    <div style="margin-top:10px"><button onclick="addHold()">إضافة</button></div>
+  <div class="row" style="margin:0 4px 10px">
+    <button onclick="openInv()">＋ فاتورة جديدة</button>
+    <button class="sec" id="sort-btn" onclick="toggleSort()">الأحدث أولاً ⇅</button>
   </div>
-  <div id="h-list"></div>
+  <div id="inv-list"></div>
+  <div class="card" id="h-sum"></div>
   <div class="card">
     <b>نسخة احتياطية</b>
     <div class="mut">البيانات محفوظة على الموبايل بس. صدّر نسخة بشكل دوري.</div>
@@ -92,12 +97,17 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
       <button class="sec" onclick="impo()">استيراد</button>
     </div>
   </div>
-  <div class="card">
-    <b>فرق البيع (جنيه للجرام)</b>
-    <div class="mut">المبلغ اللي بيتخصم من سعر السوق لما بتبيع. بيتحط في settings.json.</div>
-    <div class="mut" id="h-spr"></div>
-  </div>
 </div>
+
+<div id="inv-modal" class="modal"><div class="sheet">
+  <b id="m-title">فاتورة جديدة</b>
+  <label>تاريخ الفاتورة</label><input id="m-d" type="date">
+  <label>ملاحظة (اختياري: رقم الفاتورة، الفرع)</label><input id="m-n" type="text">
+  <div id="m-items"></div>
+  <button class="sec" onclick="addItemRow()">＋ إضافة بند</button>
+  <div class="row" style="margin-top:12px"><span>إجمالي الفاتورة</span><b class="big" id="m-tot">0 ج</b></div>
+  <div class="row"><button onclick="saveInv()">حفظ</button><button class="sec" onclick="closeInv()">إلغاء</button></div>
+</div></div>
 
 <!-- سبائك وجنيهات -->
 <div id="p-prod" class="pg">
@@ -123,7 +133,14 @@ const LS = {
 };
 let prices = LS.get('prices', null);
 let settings = LS.get('settings', {making_charges:{}, sell_spread:{}});
-let hold = LS.get('hold', []);
+let invs = LS.get('inv', null);
+if (invs === null){
+  invs = LS.get('hold', []).map(x => {
+    const q = Number(x.q) > 0 ? Number(x.q) : 1;
+    return {id: x.id || Date.now() + Math.random(), d: x.d, n: x.n || '', items: [{k: String(x.k), w: x.w, q: q, u: x.p / q, t: x.p, name: ''}]};
+  });
+  LS.set('inv', invs);
+}
 let fetchedAt = LS.get('fetchedAt', null);
 
 const fmt = n => Number(n).toLocaleString('en-US', {maximumFractionDigits: 0});
@@ -221,70 +238,232 @@ function calc(){
   $('c-rs').textContent = ok ? fmt(w * (b + Number(r.p.refund))) + ' ج' : '--';
 }
 
-/* المقتنيات */
-const qty = x => Number(x.q) > 0 ? Number(x.q) : 1;
-const gramsOf = x => x.w * qty(x);
-function addHold(){
-  const w = Number($('h-w').value), p = Number($('h-p').value), q = Math.floor(Number($('h-q').value) || 1);
-  if (!(w > 0) || !(p > 0) || q < 1){ alert('اكتب الوزن والكمية وسعر الشراء'); return }
-  hold.push({
-    id: Date.now(), k: $('h-k').value, w: w, q: q, p: p,
-    d: $('h-d').value || new Date().toISOString().slice(0, 10), n: $('h-n').value.trim()
-  });
-  LS.set('hold', hold);
-  ['h-w', 'h-p', 'h-n'].forEach(i => $(i).value = ''); $('h-q').value = 1;
-  renderHold();
+/* الفواتير */
+const today = () => new Date().toISOString().slice(0, 10);
+const round2 = n => Math.round(n * 100) / 100;
+const openIds = new Set();
+let sortDesc = LS.get('invSortDesc', true);
+let editId = null;
+const live = () => price(21) > 0 && price(24) > 0;
+
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
 }
-function delHold(id){
-  if (!confirm('حذف السبيكة دي؟')) return;
-  hold = hold.filter(x => x.id !== id); LS.set('hold', hold); renderHold();
+const sgn = v => (v >= 0 ? '+' : '−') + fmt(Math.abs(v));
+function plInfo(paid, value){
+  const diff = value - paid, pct = paid ? diff / paid * 100 : 0;
+  return {
+    diff: diff, pct: pct, cls: diff >= 0 ? 'g' : 'r',
+    txt: sgn(diff) + ' ج (' + (pct >= 0 ? '+' : '−') + fmt2(Math.abs(pct)) + '%)',
+    lbl: diff >= 0 ? '✅ كسبان' : '❌ خسران'
+  };
 }
-function pl(v){ return (v >= 0 ? '+' : '−') + fmt(Math.abs(v)) }
+function itemCalc(it){
+  const g = it.w * it.q, p = price(it.k), b = bprice(it.k);
+  const pr = prodFor(it.k, it.w);
+  const refund = pr && pr.p.refund !== null && pr.p.refund !== undefined ? Number(pr.p.refund) : 0;
+  return {g: g, value: g * p, resale: b > 0 ? g * (b + refund) : 0};
+}
+function invCalc(inv){
+  const r = {paid: 0, value: 0, resale: 0, g: 0};
+  inv.items.forEach(it => { const c = itemCalc(it); r.paid += it.t; r.value += c.value; r.resale += c.resale; r.g += c.g });
+  return r;
+}
+function toggleSort(){ sortDesc = !sortDesc; LS.set('invSortDesc', sortDesc); renderHold() }
+
 function renderHold(){
-  if (!$('h-d').value) $('h-d').value = new Date().toISOString().slice(0, 10);
-  let paid = 0, cur = 0, net = 0;
-  const g = {21: {w: 0, p: 0}, 24: {w: 0, p: 0}};
-  hold.forEach(x => {
-    const gr = gramsOf(x);
-    paid += x.p; cur += gr * price(x.k); net += gr * (price(x.k) - spread(x.k));
-    g[x.k].w += gr; g[x.k].p += x.p;
+  $('sort-btn').textContent = sortDesc ? 'الأحدث أولاً ⇅' : 'الأقدم أولاً ⇅';
+  const list = $('inv-list'); list.innerHTML = '';
+  const L = live();
+  const sorted = invs.slice().sort((a, b) => (a.d.localeCompare(b.d) || a.id - b.id) * (sortDesc ? -1 : 1));
+  sorted.forEach(inv => {
+    const c = invCalc(inv), pl = plInfo(c.paid, c.value);
+    const card = el('div', 'card inv' + (L ? (pl.diff >= 0 ? ' win' : ' loss') : ''));
+    const head = el('div', 'row head');
+    const chev = el('span', 'chev' + (openIds.has(inv.id) ? ' open' : ''), '▾');
+    head.append(el('b', '', inv.d + (inv.n ? ' — ' + inv.n : '')), chev);
+    card.appendChild(head);
+    card.insertAdjacentHTML('beforeend',
+      '<div class="row"><span>دفعت</span><b>' + fmt(c.paid) + ' ج</b></div>' +
+      '<div class="row"><span>قيمتها اليوم</span><b>' + (L ? fmt(c.value) + ' ج' : '--') + '</b></div>' +
+      '<div class="row"><span>الصافي</span><b class="' + pl.cls + '">' + (L ? pl.txt + ' ' + pl.lbl : '--') + '</b></div>');
+
+    const slide = el('div', 'slide'), inner = el('div', 'inner');
+    slide.appendChild(inner);
+    const days = Math.max(0, Math.floor((Date.now() - new Date(inv.d).getTime()) / 86400000));
+    inner.appendChild(el('div', 'mut', 'منذ ' + days + ' يوم، إجمالي ' + fmt2(c.g) + ' جرام'));
+    inv.items.forEach(it => {
+      const ic = itemCalc(it), ipl = plInfo(it.t, ic.value);
+      const box = el('div', 'itm');
+      box.appendChild(el('b', '', (it.name || ('عيار ' + it.k + ' ' + fmt2(it.w) + ' جرام')) + ' × ' + it.q));
+      box.insertAdjacentHTML('beforeend',
+        '<div class="row"><span>سعر القطعة</span><span>' + fmt(it.u) + ' ج</span></div>' +
+        '<div class="row"><span>دفعت</span><span>' + fmt(it.t) + ' ج</span></div>' +
+        '<div class="row"><span>قيمتها اليوم</span><span>' + (L ? fmt(ic.value) + ' ج' : '--') + '</span></div>' +
+        '<div class="row"><span>الصافي</span><span class="' + ipl.cls + '">' + (L ? ipl.txt : '--') + '</span></div>');
+      inner.appendChild(box);
+    });
+    if (L && c.resale > 0){
+      const rp = plInfo(c.paid, c.resale);
+      inner.insertAdjacentHTML('beforeend',
+        '<div class="itm"><div class="row"><span>لو بعتها دلوقتي (إعادة بيع BTC)</span><b>' + fmt(c.resale) + ' ج</b></div>' +
+        '<div class="row"><span>الصافي</span><b class="' + rp.cls + '">' + rp.txt + '</b></div></div>');
+    }
+    const acts = el('div', 'row'); acts.style.marginTop = '10px';
+    const be = el('button', 'sec', 'تعديل'); be.onclick = () => openInv(inv.id);
+    const bd = el('button', 'del', 'حذف'); bd.onclick = () => delInv(inv.id);
+    acts.append(be, bd); inner.appendChild(acts);
+    card.appendChild(slide);
+
+    head.onclick = () => {
+      const o = openIds.has(inv.id);
+      if (o) openIds.delete(inv.id); else openIds.add(inv.id);
+      chev.classList.toggle('open', !o);
+      slide.style.maxHeight = o ? '0' : slide.scrollHeight + 'px';
+    };
+    list.appendChild(card);
+    if (openIds.has(inv.id)) slide.style.maxHeight = slide.scrollHeight + 'px';
   });
-  const diff = cur - paid, pct = paid ? diff / paid * 100 : 0;
-  const diffNet = net - paid, pctNet = paid ? diffNet / paid * 100 : 0;
-  let h = '<div class="row"><span>إجمالي اللي دفعته</span><b>' + fmt(paid) + ' ج</b></div>' +
-    '<div class="row"><span>القيمة الحالية (سعر السوق)</span><b>' + fmt(cur) + ' ج</b></div>' +
-    '<div class="row"><span>الصافي</span><b class="big ' + (diff >= 0 ? 'g' : 'r') + '">' + pl(diff) + ' ج (' + fmt2(pct) + '%)</b></div>' +
-    '<div class="' + (diff >= 0 ? 'g' : 'r') + '">' + (hold.length ? (diff >= 0 ? '✅ كسبان' : '❌ خسران') : '') + '</div><hr>' +
-    '<div class="row"><span>صافي لو بعت دلوقتي (بعد فرق البيع)</span><b class="' + (diffNet >= 0 ? 'g' : 'r') + '">' + pl(diffNet) + ' ج (' + fmt2(pctNet) + '%)</b></div><hr>';
+  renderTotals();
+}
+
+function renderTotals(){
+  const box = $('h-sum');
+  if (!invs.length){ box.className = 'card'; box.textContent = 'مفيش فواتير لسه. اضغط "فاتورة جديدة" وسجّل أول فاتورة.'; return }
+  const L = live();
+  let paid = 0, value = 0, resale = 0;
+  const g = {21: {w: 0, p: 0}, 24: {w: 0, p: 0}};
+  invs.forEach(inv => inv.items.forEach(it => {
+    const ic = itemCalc(it);
+    paid += it.t; value += ic.value; resale += ic.resale;
+    g[it.k].w += ic.g; g[it.k].p += it.t;
+  }));
+  const pl = plInfo(paid, value);
+  box.className = 'card inv' + (L ? (pl.diff >= 0 ? ' win' : ' loss') : '');
+  let html = '<b>إجمالي الفواتير (' + invs.length + ')</b><hr>' +
+    '<div class="row"><span>إجمالي اللي دفعته</span><b>' + fmt(paid) + ' ج</b></div>' +
+    '<div class="row"><span>القيمة الحالية (سعر السوق)</span><b>' + (L ? fmt(value) + ' ج' : '--') + '</b></div>' +
+    '<div class="row"><span>الصافي</span><b class="big ' + pl.cls + '">' + (L ? pl.txt : '--') + '</b></div>' +
+    '<div class="' + pl.cls + '">' + (L ? pl.lbl : '') + '</div>';
+  if (L && resale > 0){
+    const rp = plInfo(paid, resale);
+    html += '<hr><div class="row"><span>لو بعت كل حاجة دلوقتي (إعادة بيع BTC)</span><b>' + fmt(resale) + ' ج</b></div>' +
+      '<div class="row"><span>الصافي</span><b class="' + rp.cls + '">' + rp.txt + ' ' + rp.lbl + '</b></div>';
+  }
+  html += '<hr>';
   [21, 24].forEach(k => {
     if (g[k].w > 0){
-      const avg = g[k].p / g[k].w;
-      h += '<div class="mut">عيار ' + k + ': ' + fmt2(g[k].w) + ' جرام، متوسط الشراء ' + fmt(avg) +
-        ' ج/جرام، سعر التعادل للبيع ' + fmt(avg + spread(k)) + ' ج/جرام</div>';
+      html += '<div class="mut">عيار ' + k + ': ' + fmt2(g[k].w) + ' جرام | متوسط الشراء ' + fmt(g[k].p / g[k].w) +
+        ' ج/جرام | السعر الحالي ' + (price(k) ? fmt(price(k)) : '--') + ' ج/جرام</div>';
     }
   });
-  $('h-sum').innerHTML = h;
-  $('h-spr').textContent = 'عيار 21: ' + spread(21) + ' ج | عيار 24: ' + spread(24) + ' ج';
+  box.innerHTML = html;
+}
 
-  const list = $('h-list'); list.innerHTML = '';
-  hold.slice().sort((a, b) => b.d.localeCompare(a.d)).forEach(x => {
-    const v = gramsOf(x) * price(x.k), d = v - x.p;
-    const c = document.createElement('div'); c.className = 'card';
-    const top = document.createElement('div'); top.className = 'row';
-    const t = document.createElement('b'); t.textContent = 'عيار ' + x.k + ' — ' + (qty(x) > 1 ? fmt2(x.w) + ' جرام × ' + qty(x) + ' = ' + fmt2(gramsOf(x)) + ' جرام' : fmt2(x.w) + ' جرام');
-    const b = document.createElement('button'); b.className = 'del'; b.textContent = 'حذف'; b.onclick = () => delHold(x.id);
-    top.append(t, b);
-    const body = document.createElement('div');
-    body.innerHTML = '<div class="mut"></div><div class="row"><span>دفعت</span><b>' + fmt(x.p) + ' ج</b></div>' +
-      '<div class="row"><span>قيمتها الآن</span><b>' + fmt(v) + ' ج</b></div>' +
-      '<div class="row"><span>الصافي</span><b class="' + (d >= 0 ? 'g' : 'r') + '">' + pl(d) + ' ج</b></div>';
-    body.firstChild.textContent = x.d + (x.n ? ' — ' + x.n : '');
-    c.append(top, body); list.appendChild(c);
+function delInv(id){
+  if (!confirm('حذف الفاتورة دي؟')) return;
+  invs = invs.filter(x => x.id !== id); LS.set('inv', invs); openIds.delete(id); renderHold();
+}
+
+/* إدخال / تعديل فاتورة */
+function openInv(id){
+  editId = id || null;
+  const inv = id ? invs.find(x => x.id === id) : null;
+  $('m-title').textContent = inv ? 'تعديل الفاتورة' : 'فاتورة جديدة';
+  $('m-d').value = inv ? inv.d : today();
+  $('m-n').value = inv ? (inv.n || '') : '';
+  $('m-items').innerHTML = '';
+  (inv ? inv.items : [{}]).forEach(it => addItemRow(it));
+  $('inv-modal').classList.add('on');
+  document.body.style.overflow = 'hidden';
+  sumItems();
+}
+function closeInv(){ $('inv-modal').classList.remove('on'); document.body.style.overflow = '' }
+function sumItems(){
+  let s = 0;
+  document.querySelectorAll('#m-items .i-t').forEach(i => s += Number(i.value) || 0);
+  $('m-tot').textContent = fmt(s) + ' ج';
+}
+function addItemRow(it){
+  it = it || {};
+  const r = el('div', 'card item');
+  r.innerHTML =
+    '<label>المنتج</label><select class="i-p"></select>' +
+    '<div class="g2"><div><label>العيار</label><select class="i-k"><option value="21">21</option><option value="24">24</option></select></div>' +
+    '<div><label>وزن القطعة (جرام)</label><input class="i-w" type="number" inputmode="decimal" step="any"></div></div>' +
+    '<div class="g2"><div><label>الكمية</label><input class="i-q" type="number" inputmode="numeric" min="1" step="1"></div>' +
+    '<div><label>سعر القطعة (ج)</label><input class="i-u" type="number" inputmode="decimal" step="any"></div></div>' +
+    '<label>إجمالي البند (ج)</label><input class="i-t" type="number" inputmode="decimal" step="any">' +
+    '<div class="mut i-h"></div><button class="del i-x">حذف البند</button>';
+  const q = s => r.querySelector(s);
+  const sel = q('.i-p'), prods = settings.products || [];
+  const o0 = el('option', '', '— قطعة يدوية —'); o0.value = ''; sel.appendChild(o0);
+  prods.forEach((p, i) => { const o = el('option', '', p.name + ' (عيار ' + p.karat + ')'); o.value = String(i); sel.appendChild(o) });
+  q('.i-k').value = it.k || '24';
+  q('.i-w').value = it.w || '';
+  q('.i-q').value = it.q || 1;
+  q('.i-u').value = it.u ? round2(it.u) : '';
+  q('.i-t').value = it.t || '';
+  if (it.name){ const i = prods.findIndex(p => p.name === it.name); if (i >= 0) sel.value = String(i) }
+
+  const qn = () => Math.max(1, Math.floor(Number(q('.i-q').value) || 1));
+  const hint = () => {
+    const k = q('.i-k').value, w = Number(q('.i-w').value) || 0, p = price(k), pr = prodFor(k, w);
+    q('.i-h').textContent = (p && w)
+      ? (pr && pr.exact ? 'سعر القطعة اليوم شامل المصنعية: ' + fmt(w * (p + Number(pr.p.making))) + ' ج'
+                        : 'سعر الذهب اليوم للقطعة (بدون مصنعية): ' + fmt(w * p) + ' ج')
+      : '';
+  };
+  sel.onchange = () => {
+    const p = prods[Number(sel.value)];
+    if (sel.value !== '' && p){ q('.i-k').value = String(p.karat); q('.i-w').value = p.grams }
+    hint();
+  };
+  q('.i-k').onchange = hint;
+  q('.i-w').oninput = hint;
+  q('.i-q').oninput = () => {
+    const u = Number(q('.i-u').value), t = Number(q('.i-t').value);
+    if (u > 0) q('.i-t').value = round2(qn() * u);
+    else if (t > 0) q('.i-u').value = round2(t / qn());
+    sumItems();
+  };
+  q('.i-u').oninput = () => {
+    const u = Number(q('.i-u').value);
+    q('.i-t').value = u > 0 ? round2(qn() * u) : '';
+    sumItems();
+  };
+  q('.i-t').oninput = () => {
+    const t = Number(q('.i-t').value);
+    q('.i-u').value = t > 0 ? round2(t / qn()) : '';
+    sumItems();
+  };
+  q('.i-x').onclick = () => { r.remove(); sumItems() };
+  $('m-items').appendChild(r);
+  hint();
+}
+function saveInv(){
+  const prods = settings.products || [];
+  const items = []; let bad = false;
+  document.querySelectorAll('#m-items .item').forEach(r => {
+    const q = s => r.querySelector(s);
+    const k = q('.i-k').value, w = Number(q('.i-w').value);
+    const n = Math.max(1, Math.floor(Number(q('.i-q').value) || 1));
+    const t = Number(q('.i-t').value);
+    if (!(w > 0) || !(t > 0)){ bad = true; return }
+    const p = q('.i-p').value !== '' ? prods[Number(q('.i-p').value)] : null;
+    items.push({k: k, w: w, q: n, u: round2(t / n), t: t, name: p ? p.name : ''});
   });
+  if (bad || !items.length){ alert('كل بند محتاج وزن وإجمالي'); return }
+  const inv = {id: editId || Date.now(), d: $('m-d').value || today(), n: $('m-n').value.trim(), items: items};
+  if (editId) invs = invs.map(x => x.id === editId ? inv : x); else invs.push(inv);
+  LS.set('inv', invs); closeInv(); renderHold();
 }
 
 /* نسخة احتياطية */
-function expo(){ $('bk').value = JSON.stringify(hold); $('bk').select() }
+function expo(){ $('bk').value = JSON.stringify(invs); $('bk').select() }
 function shareBk(){
   expo();
   if (window.Android && Android.share) Android.share($('bk').value);
@@ -294,9 +473,22 @@ function impo(){
   try {
     const a = JSON.parse($('bk').value);
     if (!Array.isArray(a)) throw 0;
-    a.forEach(x => { if (!(x.w > 0) || !(x.p > 0) || !['21', '24'].includes(String(x.k))) throw 0; x.k = String(x.k); x.q = qty(x); x.id = x.id || Date.now() + Math.random() });
-    if (!confirm('هيتم استبدال المقتنيات الحالية بـ ' + a.length + ' سبيكة. متابعة؟')) return;
-    hold = a; LS.set('hold', hold); renderHold();
+    const ok = k => ['21', '24'].includes(String(k));
+    const out = a.map(x => {
+      if (Array.isArray(x.items)){
+        x.items.forEach(it => {
+          it.k = String(it.k); it.w = Number(it.w); it.q = Math.max(1, Math.floor(Number(it.q) || 1)); it.t = Number(it.t);
+          it.u = Number(it.u) || it.t / it.q; it.name = it.name || '';
+          if (!(it.w > 0) || !(it.t > 0) || !ok(it.k)) throw 0;
+        });
+        return {id: x.id || Date.now() + Math.random(), d: x.d || today(), n: x.n || '', items: x.items};
+      }
+      const q = Number(x.q) > 0 ? Math.floor(Number(x.q)) : 1;
+      if (!(x.w > 0) || !(x.p > 0) || !ok(x.k)) throw 0;
+      return {id: x.id || Date.now() + Math.random(), d: x.d || today(), n: x.n || '', items: [{k: String(x.k), w: x.w, q: q, u: x.p / q, t: x.p, name: ''}]};
+    });
+    if (!confirm('هيتم استبدال الفواتير الحالية بـ ' + out.length + ' فاتورة. متابعة؟')) return;
+    invs = out; LS.set('inv', invs); renderHold();
   } catch(e){ alert('الملف غير صالح') }
 }
 
