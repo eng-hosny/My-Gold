@@ -200,15 +200,41 @@ async function getJson(name){
   return r.json();
 }
 
+/* سحب السعر مباشرة من الموقع (من الموبايل نفسه) */
+async function livePrices(){
+  const r = await net('GET', 'https://edahabapp.com/', {
+    'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36',
+    'Accept-Language': 'ar-EG,ar;q=0.9,en;q=0.8'
+  });
+  if (!r.ok) return null;
+  const doc = new DOMParser().parseFromString(r.text, 'text/html');
+  const w = document.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const parts = [];
+  while (w.nextNode()) parts.push(w.currentNode.nodeValue);
+  const t = parts.join(' ').replace(/\s+/g, ' ');
+  const g = k => {
+    const m = t.match(new RegExp('الذهب عيار\\s*' + k + '\\s+([\\d,]+)\\s*جنيه\\s+([\\d,]+)\\s*جنيه'));
+    return m ? [Number(m[1].replace(/,/g, '')), Number(m[2].replace(/,/g, ''))] : null;
+  };
+  const a = g(24), b = g(21);
+  if (!a || !b) return null;
+  if (!(a[0] > 500 && b[0] > 500) || Math.abs(a[0] / b[0] - 8 / 7) > 0.04) return null;
+  return {updated_at: new Date().toISOString(), source: 'edahabapp-live', live: true,
+          karat_21: b[0], karat_24: a[0], karat_21_buy: b[1], karat_24_buy: a[0] ? a[1] : 0};
+}
+
 async function load(){
   let ok = true;
-  try {
-    const p = await getJson('prices.json');
-    if (Number(p.karat_21) > 0 && Number(p.karat_24) > 0){
-      prices = p; LS.set('prices', p);
-      fetchedAt = new Date().toISOString(); LS.set('fetchedAt', fetchedAt);
-    } else ok = false;
-  } catch(e){ ok = false }
+  let fileP = null, liveP = null;
+  try { fileP = await getJson('prices.json') } catch(e){}
+  try { liveP = await livePrices() } catch(e){}
+  const base = fileP && Number(fileP.karat_21) > 0 ? fileP : null;
+  const p = liveP ? Object.assign({}, base || prices || {}, liveP) : base;
+  if (p && Number(p.karat_21) > 0 && Number(p.karat_24) > 0){
+    if (!p.fx && prices && prices.fx) p.fx = prices.fx;
+    prices = p; LS.set('prices', p);
+    fetchedAt = new Date().toISOString(); LS.set('fetchedAt', fetchedAt);
+  } else ok = false;
   try {
     const s = await getJson('settings.json');
     settings = s; LS.set('settings', s);
@@ -222,10 +248,10 @@ function renderPrices(){
   $('p21').textContent = fmt(price(21)) + ' ج';
   $('p24').textContent = fmt(price(24)) + ' ج';
   const d = new Date(prices.updated_at);
-  $('pchg').textContent = isNaN(d) ? '' : 'آخر تغيير في السعر: ' + d.toLocaleString('ar-EG');
+  $('pchg').textContent = isNaN(d) ? '' : (prices.live ? 'سعر مباشر من الموقع، وقت الفحص: ' : 'آخر تغيير في السعر: ') + d.toLocaleString('ar-EG');
   if (fetchedAt){
     const mins = Math.round((Date.now() - new Date(fetchedAt)) / 60000);
-    $('pfetch').textContent = 'آخر فحص ناجح من التطبيق: منذ ' + (mins < 1 ? 'لحظات' : mins + ' دقيقة');
+    $('pfetch').textContent = 'آخر فحص ناجح من التطبيق: منذ ' + (mins < 1 ? 'لحظات' : mins + ' دقيقة') + (prices.live ? '' : ' (من ملف GitHub، قد يتأخر)');
   }
 }
 
