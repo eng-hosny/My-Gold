@@ -30,7 +30,27 @@ def fetch(src):
         m = re.search(src[key], text)
         out[key] = int(m.group(1).replace(",", "")) if m else None
         out["b" + key[1:]] = int(m.group(2).replace(",", "")) if m else None
+    out["fx"] = fx_from_text(text)
     return out
+
+
+def fx_from_text(text):
+    """أسعار العملات الرسمية من نفس صفحة eDahab (جنيه لكل وحدة)."""
+    try:
+        vals = {}
+        for c in ("USD", "AED", "SAR"):
+            m = re.search(r"\b" + c + r"\b\s+[^\d]{0,40}?([\d,]+(?:\.\d+)?)\s*جنيه", text)
+            if not m:
+                return None
+            vals[c] = float(m.group(1).replace(",", ""))
+        usd = vals["USD"]
+        if not (20 < usd < 500):
+            return None
+        if abs(vals["AED"] * 3.6725 / usd - 1) > 0.05 or abs(vals["SAR"] * 3.75 / usd - 1) > 0.05:
+            return None
+        return {k: round(v, 4) for k, v in vals.items()}
+    except Exception:
+        return None
 
 
 def fetch_fx():
@@ -83,7 +103,7 @@ def main():
             old = json.load(open("prices.json", encoding="utf-8"))
         except Exception:
             old = {}
-    fx = fetch_fx() or old.get("fx")
+    fx = v.get("fx") or fetch_fx() or old.get("fx")
     if old:
         try:
             if (int(old.get("karat_21", 0)) == v["k21"] and int(old.get("karat_24", 0)) == v["k24"]
@@ -102,7 +122,7 @@ def main():
         "karat_21_buy": v["b21"],
         "karat_24_buy": v["b24"],
         "fx": fx,
-        "fx_source": "open.er-api.com",
+        "fx_source": "edahabapp" if v.get("fx") else "open.er-api.com",
     }
     with open("prices.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
