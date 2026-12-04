@@ -33,6 +33,23 @@ def fetch(src):
     return out
 
 
+def fetch_fx():
+    """أسعار صرف الدولار والدرهم والريال بالجنيه (جنيه لكل وحدة). لو فشلت ما بتوقف التحديث."""
+    try:
+        r = requests.get("https://open.er-api.com/v6/latest/USD", timeout=20)
+        r.raise_for_status()
+        rates = r.json()["rates"]
+        egp = float(rates["EGP"])
+        return {
+            "USD": round(egp, 4),
+            "AED": round(egp / float(rates["AED"]), 4),
+            "SAR": round(egp / float(rates["SAR"]), 4),
+        }
+    except Exception as e:
+        print("fx فشل:", e)
+        return None
+
+
 def valid(v):
     a, b = v["k21"], v["k24"]
     if not a or not b:
@@ -60,11 +77,18 @@ def main():
         sys.exit(1)
 
     name, v = result
+    old = {}
     if os.path.exists("prices.json"):
         try:
             old = json.load(open("prices.json", encoding="utf-8"))
+        except Exception:
+            old = {}
+    fx = fetch_fx() or old.get("fx")
+    if old:
+        try:
             if (int(old.get("karat_21", 0)) == v["k21"] and int(old.get("karat_24", 0)) == v["k24"]
-                    and old.get("karat_21_buy") == v["b21"] and old.get("karat_24_buy") == v["b24"]):
+                    and old.get("karat_21_buy") == v["b21"] and old.get("karat_24_buy") == v["b24"]
+                    and old.get("fx") == fx):
                 print("الأسعار لم تتغير")
                 return
         except Exception:
@@ -77,6 +101,8 @@ def main():
         "karat_24": v["k24"],
         "karat_21_buy": v["b21"],
         "karat_24_buy": v["b24"],
+        "fx": fx,
+        "fx_source": "open.er-api.com",
     }
     with open("prices.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)

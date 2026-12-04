@@ -41,6 +41,8 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
 .modal.on{display:block}
 .sheet{background:var(--bg);margin:16px 10px 40px;border-radius:14px;padding:14px}
 .sheet .card{margin:10px 0}
+#auth{background:var(--bg);z-index:30}
+.fxin{width:110px;padding:6px}
 </style>
 </head>
 <body>
@@ -57,25 +59,6 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
     <div class="mut" id="pfetch"></div>
     <div class="warn" id="err"></div>
     <div style="margin-top:10px"><button onclick="load()">تحديث</button></div>
-  </div>
-</div>
-
-<!-- الحاسبة -->
-<div id="p-calc" class="pg">
-  <div class="card">
-    <label>العيار</label>
-    <select id="c-k" onchange="calcPrefill()"><option value="21">21</option><option value="24">24</option></select>
-    <label>الوزن (جرام)</label>
-    <div class="chips" id="c-chips"></div>
-    <input id="c-w" type="number" inputmode="decimal" step="any" oninput="calcPrefill(true)">
-    <label>المصنعية للجرام (جنيه)</label>
-    <input id="c-m" type="number" inputmode="decimal" step="any" oninput="calc()">
-    <div class="mut" id="c-mn"></div>
-    <hr>
-    <div class="row"><span>سعر الجرام</span><b id="c-pg">--</b></div>
-    <div class="row"><span>الجرام بعد المصنعية</span><b id="c-pm">--</b></div>
-    <div class="row"><span>إجمالي سعر الشراء</span><b class="big" id="c-t">--</b></div>
-    <div class="row"><span>سعر إعادة البيع</span><b id="c-rs">--</b></div>
   </div>
 </div>
 
@@ -115,11 +98,61 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
   <div id="prod-list"></div>
 </div>
 
+<!-- العملات -->
+<div id="p-fx" class="pg">
+  <div class="card">
+    <b>أسعار الصرف (جنيه)</b>
+    <div class="mut">تلقائي من السوق. لو عايز سعرك أنت اكتبه، وسيبه فاضي للتلقائي.</div>
+    <div id="fx-rates"></div>
+  </div>
+  <div class="card">
+    <b>إضافة مبلغ</b>
+    <label>العملة</label>
+    <select id="f-c"><option value="USD">دولار أمريكي</option><option value="AED">درهم إماراتي</option><option value="SAR">ريال سعودي</option></select>
+    <label>المبلغ</label><input id="f-a" type="number" inputmode="decimal" step="any">
+    <label>ملاحظة (اختياري)</label><input id="f-n" type="text">
+    <div style="margin-top:10px"><button onclick="addAsset()">إضافة</button></div>
+  </div>
+  <div id="fx-list"></div>
+</div>
+
+<!-- الملخص -->
+<div id="p-sum" class="pg">
+  <div class="card" id="s-gold"></div>
+  <div class="card" id="s-fx"></div>
+  <div class="card" id="s-total"></div>
+  <div class="card" id="s-zakat"></div>
+  <div class="card">
+    <div class="mut" id="acct"></div>
+    <div class="mut" id="sync"></div>
+    <div style="margin-top:8px" id="logout-box"><button class="sec" onclick="logout()">تسجيل الخروج</button></div>
+  </div>
+</div>
+
+<!-- تسجيل الدخول -->
+<div id="auth" class="modal"><div class="sheet">
+  <div style="text-align:center;font-size:44px">🪙</div>
+  <b id="a-title">تسجيل الدخول</b>
+  <div id="a-form">
+    <label>الإيميل</label><input id="a-e" type="email" autocomplete="email" dir="ltr">
+    <label>كلمة السر</label><input id="a-p" type="password" autocomplete="current-password" dir="ltr">
+    <div class="warn" id="a-err"></div>
+    <div class="row" style="margin-top:10px"><button onclick="doLogin()">دخول</button><button class="sec" onclick="doSignup()">إنشاء حساب</button></div>
+    <div style="margin-top:10px"><button class="sec" onclick="doReset()">نسيت كلمة السر</button></div>
+  </div>
+  <div id="a-verify" style="display:none">
+    <div id="a-vmsg" class="mut" style="margin:10px 0"></div>
+    <div class="row"><button onclick="checkVerified()">تحققت من الإيميل</button><button class="sec" onclick="resendVerify()">إعادة إرسال</button></div>
+    <div style="margin-top:10px"><button class="sec" onclick="logout(true)">رجوع</button></div>
+  </div>
+</div></div>
+
 <nav>
   <button class="on" onclick="tab('prices',this)">الأسعار</button>
   <button onclick="tab('prod',this)">سبائك</button>
-  <button onclick="tab('calc',this)">حاسبة</button>
   <button onclick="tab('hold',this)">مقتنياتي</button>
+  <button onclick="tab('fx',this)">عملات</button>
+  <button onclick="tab('sum',this)">الملخص</button>
 </nav>
 
 <script>
@@ -142,6 +175,8 @@ if (invs === null){
   LS.set('inv', invs);
 }
 let fetchedAt = LS.get('fetchedAt', null);
+let assets = LS.get('assets', []);
+let fxMan = LS.get('fxMan', {});
 
 const fmt = n => Number(n).toLocaleString('en-US', {maximumFractionDigits: 0});
 const fmt2 = n => Number(n).toLocaleString('en-US', {maximumFractionDigits: 2});
@@ -153,13 +188,14 @@ function tab(n, btn){
   $('p-' + n).classList.add('on');
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('on'));
   btn.classList.add('on');
-  if (n === 'calc') calcPrefill();
   if (n === 'hold') renderHold();
   if (n === 'prod') renderProd();
+  if (n === 'fx') renderFx();
+  if (n === 'sum') renderSummary();
 }
 
 async function getJson(name){
-  const r = await fetch(BASE + name + '?t=' + Date.now());
+  const r = await net('GET', BASE + name + '?t=' + Date.now());
   if (!r.ok) throw new Error(name);
   return r.json();
 }
@@ -178,7 +214,7 @@ async function load(){
     settings = s; LS.set('settings', s);
   } catch(e){}
   $('err').textContent = ok ? '' : 'تعذر التحديث، معروض آخر سعر محفوظ';
-  renderPrices(); calcPrefill(); renderHold(); renderProd();
+  renderAll();
 }
 
 function renderPrices(){
@@ -193,7 +229,7 @@ function renderPrices(){
   }
 }
 
-/* الحاسبة */
+/* مطابقة المنتج (المصنعية والاسترداد) */
 function prodFor(k, w){
   const ps = (settings.products || []).filter(x => Number(x.karat) === Number(k) && x.making !== null && x.making !== undefined);
   if (!ps.length || !(w > 0)) return null;
@@ -201,41 +237,6 @@ function prodFor(k, w){
   if (exact) return {p: exact, exact: true};
   const near = ps.slice().sort((a, b) => Math.abs(a.grams - w) - Math.abs(b.grams - w))[0];
   return {p: near, exact: false};
-}
-function makingFor(k, w){
-  const r = prodFor(k, w);
-  if (r) return Number(r.p.making);
-  const m = (settings.making_charges || {})[k] || {};
-  return Number(m.default) || 0;
-}
-function calcPrefill(fromWeight){
-  const k = $('c-k').value;
-  const w = Number($('c-w').value) || 0;
-  $('c-chips').innerHTML = '';
-  const ws = [...new Set((settings.products || []).filter(x => Number(x.karat) === Number(k)).map(x => Number(x.grams)))].sort((a, b) => a - b);
-  (ws.length ? ws : WEIGHTS).forEach(x => {
-    const b = document.createElement('button');
-    b.className = 'chip' + (x === w ? ' on' : '');
-    b.textContent = x;
-    b.onclick = () => { $('c-w').value = x; calcPrefill() };
-    $('c-chips').appendChild(b);
-  });
-  $('c-m').value = makingFor(k, w);
-  const r = prodFor(k, w);
-  $('c-mn').textContent = !r ? 'اختر وزن لتظهر المصنعية تلقائياً'
-    : r.exact ? 'مصنعية BTC لهذا الوزن (آخر تعديل: ' + (settings.updated || '--') + ')'
-    : 'وزن غير معتمد، المصنعية تقريبية من أقرب وزن (' + r.p.grams + ' جرام)';
-  calc();
-}
-function calc(){
-  const k = $('c-k').value, w = Number($('c-w').value) || 0, m = Number($('c-m').value) || 0;
-  const p = price(k);
-  $('c-pg').textContent = p ? fmt(p) + ' ج' : '--';
-  $('c-pm').textContent = p ? fmt(p + m) + ' ج' : '--';
-  $('c-t').textContent = (p && w) ? fmt(w * (p + m)) + ' ج' : '--';
-  const r = prodFor(k, w), b = bprice(k);
-  const ok = r && r.exact && r.p.refund !== null && r.p.refund !== undefined && b > 0;
-  $('c-rs').textContent = ok ? fmt(w * (b + Number(r.p.refund))) + ' ج' : '--';
 }
 
 /* الفواتير */
@@ -365,7 +366,7 @@ function renderTotals(){
 
 function delInv(id){
   if (!confirm('حذف الفاتورة دي؟')) return;
-  invs = invs.filter(x => x.id !== id); LS.set('inv', invs); openIds.delete(id); renderHold();
+  invs = invs.filter(x => x.id !== id); LS.set('inv', invs); touch(); openIds.delete(id); renderHold();
 }
 
 /* إدخال / تعديل فاتورة */
@@ -459,7 +460,7 @@ function saveInv(){
   if (bad || !items.length){ alert('كل بند محتاج وزن وإجمالي'); return }
   const inv = {id: editId || Date.now(), d: $('m-d').value || today(), n: $('m-n').value.trim(), items: items};
   if (editId) invs = invs.map(x => x.id === editId ? inv : x); else invs.push(inv);
-  LS.set('inv', invs); closeInv(); renderHold();
+  LS.set('inv', invs); touch(); closeInv(); renderHold();
 }
 
 /* نسخة احتياطية */
@@ -488,7 +489,7 @@ function impo(){
       return {id: x.id || Date.now() + Math.random(), d: x.d || today(), n: x.n || '', items: [{k: String(x.k), w: x.w, q: q, u: x.p / q, t: x.p, name: ''}]};
     });
     if (!confirm('هيتم استبدال الفواتير الحالية بـ ' + out.length + ' فاتورة. متابعة؟')) return;
-    invs = out; LS.set('inv', invs); renderHold();
+    invs = out; LS.set('inv', invs); touch(); renderHold();
   } catch(e){ alert('الملف غير صالح') }
 }
 
@@ -524,8 +525,310 @@ function renderProd(){
   });
 }
 
-renderPrices(); calcPrefill(); renderHold(); renderProd(); load();
+
+/* ===== الشبكة (عن طريق الأندرويد لو متاح) ===== */
+const _pend = {}; let _nid = 0;
+window.__net = (id, status, text) => { const f = _pend[id]; if (f){ delete _pend[id]; f({status: status, text: text}) } };
+async function net(method, url, headers, body){
+  headers = Object.assign({}, headers || {});
+  let r;
+  if (window.Android && Android.http){
+    let m = method;
+    if (m === 'PATCH'){ headers['X-HTTP-Method-Override'] = 'PATCH'; m = 'POST' }
+    r = await new Promise(res => {
+      const id = String(++_nid); _pend[id] = res;
+      Android.http(id, m, url, JSON.stringify(headers), body || '');
+    });
+  } else {
+    try { const x = await fetch(url, {method: method, headers: headers, body: body || undefined}); r = {status: x.status, text: await x.text()} }
+    catch(e){ r = {status: 0, text: String(e)} }
+  }
+  return {ok: r.status >= 200 && r.status < 300, status: r.status, text: r.text,
+          json: () => { try { return JSON.parse(r.text) } catch(e){ return {} } }};
+}
+
+/* ===== تسجيل الدخول (Firebase) ===== */
+// املأ القيمتين من Firebase: Project settings > General
+const FB = {apiKey: "YOUR_API_KEY", projectId: "YOUR_PROJECT_ID"};
+const AUTH_ON = !/^YOUR_/.test(FB.apiKey);
+const IDT = 'https://identitytoolkit.googleapis.com/v1/accounts:';
+const ERR = {
+  EMAIL_EXISTS: 'الإيميل ده مسجّل قبل كده', INVALID_LOGIN_CREDENTIALS: 'الإيميل أو كلمة السر غلط',
+  INVALID_PASSWORD: 'الإيميل أو كلمة السر غلط', EMAIL_NOT_FOUND: 'الإيميل أو كلمة السر غلط',
+  INVALID_EMAIL: 'الإيميل غير صالح', WEAK_PASSWORD: 'كلمة السر ضعيفة (6 حروف على الأقل)',
+  MISSING_PASSWORD: 'اكتب كلمة السر', MISSING_EMAIL: 'اكتب الإيميل',
+  TOO_MANY_ATTEMPTS_TRY_LATER: 'محاولات كتير، جرّب بعد شوية', USER_DISABLED: 'الحساب موقوف',
+  NETWORK: 'مفيش اتصال بالإنترنت', OPERATION_NOT_ALLOWED: 'فعّل Email/Password في Firebase'
+};
+const em = e => ERR[e.message] || ('خطأ: ' + e.message);
+let sess = LS.get('sess', null);
+const saveSess = () => LS.set('sess', sess);
+const aerr = m => { $('a-err').textContent = m || '' };
+
+async function fbPost(path, body){
+  const r = await net('POST', IDT + path + '?key=' + FB.apiKey, {'Content-Type': 'application/json'}, JSON.stringify(body));
+  const j = r.json();
+  if (!r.ok) throw new Error(((j.error && j.error.message) || 'NETWORK').split(' ')[0]);
+  return j;
+}
+function setSess(j, verified){
+  sess = {email: j.email || (sess && sess.email) || '', uid: j.localId, refresh: j.refreshToken, idToken: j.idToken,
+          exp: Date.now() + (Number(j.expiresIn) || 3600) * 1000 - 60000, verified: verified};
+  saveSess();
+}
+async function refreshTok(){
+  const r = await net('POST', 'https://securetoken.googleapis.com/v1/token?key=' + FB.apiKey,
+    {'Content-Type': 'application/x-www-form-urlencoded'},
+    'grant_type=refresh_token&refresh_token=' + encodeURIComponent(sess.refresh));
+  const j = r.json();
+  if (!r.ok){ const e = new Error(((j.error && j.error.message) || 'NETWORK').split(' ')[0]); e.status = r.status; throw e }
+  sess.idToken = j.id_token; sess.refresh = j.refresh_token;
+  sess.exp = Date.now() + (Number(j.expires_in) || 3600) * 1000 - 60000; saveSess();
+}
+async function getTok(){
+  if (!sess) throw new Error('NOAUTH');
+  if (Date.now() > sess.exp) await refreshTok();
+  return sess.idToken;
+}
+async function lookupVerified(idToken){
+  const j = await fbPost('lookup', {idToken: idToken});
+  return !!(j.users && j.users[0] && j.users[0].emailVerified);
+}
+function showAuth(mode){
+  $('auth').classList.add('on'); document.body.style.overflow = 'hidden';
+  $('a-form').style.display = mode === 'form' ? '' : 'none';
+  $('a-verify').style.display = mode === 'verify' ? '' : 'none';
+  $('a-title').textContent = mode === 'form' ? 'تسجيل الدخول' : 'تأكيد الإيميل';
+  if (mode === 'verify') $('a-vmsg').textContent = 'بعتنالك رسالة تأكيد على ' + (sess ? sess.email : '') +
+    '. افتح الرابط اللي فيها (وراجع الـ Spam كمان) وبعدين اضغط "تحققت من الإيميل".';
+}
+function hideAuth(){ $('auth').classList.remove('on'); document.body.style.overflow = '' }
+
+async function doSignup(){
+  aerr('');
+  const e = $('a-e').value.trim(), p = $('a-p').value;
+  if (!e || !p){ aerr('اكتب الإيميل وكلمة السر'); return }
+  try {
+    const j = await fbPost('signUp', {email: e, password: p, returnSecureToken: true});
+    setSess(j, false);
+    await fbPost('sendOobCode', {requestType: 'VERIFY_EMAIL', idToken: j.idToken});
+    showAuth('verify');
+  } catch(x){ aerr(em(x)) }
+}
+async function doLogin(){
+  aerr('');
+  const e = $('a-e').value.trim(), p = $('a-p').value;
+  if (!e || !p){ aerr('اكتب الإيميل وكلمة السر'); return }
+  try {
+    const j = await fbPost('signInWithPassword', {email: e, password: p, returnSecureToken: true});
+    const v = await lookupVerified(j.idToken);
+    setSess(j, v);
+    if (v) enterApp(); else showAuth('verify');
+  } catch(x){ aerr(em(x)) }
+}
+async function checkVerified(){
+  try {
+    await refreshTok();
+    if (!(await lookupVerified(sess.idToken))){
+      $('a-vmsg').textContent = 'لسه الإيميل ما اتأكدش. افتح الرابط في الرسالة وجرّب تاني.'; return;
+    }
+    sess.verified = true; saveSess(); enterApp();
+  } catch(x){ $('a-vmsg').textContent = em(x) }
+}
+async function resendVerify(){
+  try {
+    await fbPost('sendOobCode', {requestType: 'VERIFY_EMAIL', idToken: await getTok()});
+    $('a-vmsg').textContent = 'اتبعتت الرسالة تاني على ' + sess.email;
+  } catch(x){ $('a-vmsg').textContent = em(x) }
+}
+async function doReset(){
+  aerr('');
+  const e = $('a-e').value.trim();
+  if (!e){ aerr('اكتب الإيميل الأول'); return }
+  try { await fbPost('sendOobCode', {requestType: 'PASSWORD_RESET', email: e}); aerr('بعتنالك رابط تغيير كلمة السر على الإيميل') }
+  catch(x){ aerr(em(x)) }
+}
+function logout(skipConfirm){
+  if (!skipConfirm && !confirm('تسجيل الخروج؟')) return;
+  sess = null; LS.set('sess', null); $('a-p').value = ''; showAuth('form'); renderSummary();
+}
+function enterApp(){
+  hideAuth();
+  const owner = LS.get('dataOwner', null);
+  if (owner && owner !== sess.uid){
+    invs = []; assets = []; fxMan = {};
+    LS.set('inv', invs); LS.set('assets', assets); LS.set('fxMan', fxMan); LS.set('dataTs', 0);
+  }
+  LS.set('dataOwner', sess.uid);
+  renderAll(); cloudSync();
+}
+async function refreshBg(){
+  try { await refreshTok() }
+  catch(e){
+    if (e.status === 400 && /USER_NOT_FOUND|TOKEN_EXPIRED|USER_DISABLED|INVALID_REFRESH_TOKEN/.test(e.message)){
+      sess = null; LS.set('sess', null); showAuth('form');
+    }
+  }
+}
+function authInit(){
+  if (!AUTH_ON){ renderSummary(); return }
+  if (sess && sess.verified){ enterApp(); refreshBg(); return }
+  if (sess){ showAuth('verify'); return }
+  showAuth('form');
+}
+
+/* ===== الحفظ السحابي (Firestore) ===== */
+const FSURL = () => 'https://firestore.googleapis.com/v1/projects/' + FB.projectId + '/databases/(default)/documents/goldapp/' + sess.uid;
+const payload = () => JSON.stringify({ts: LS.get('dataTs', 0), inv: invs, assets: assets, fxMan: fxMan});
+let pushT = null;
+function setSync(m){ const e = $('sync'); if (e) e.textContent = m }
+function touch(){
+  LS.set('dataTs', Date.now()); renderSummary();
+  if (!AUTH_ON || !sess || !sess.verified) return;
+  clearTimeout(pushT); pushT = setTimeout(cloudPush, 1500);
+}
+async function cloudPush(){
+  try {
+    const t = await getTok();
+    const r = await net('PATCH', FSURL() + '?updateMask.fieldPaths=json',
+      {'Authorization': 'Bearer ' + t, 'Content-Type': 'application/json'},
+      JSON.stringify({fields: {json: {stringValue: payload()}}}));
+    setSync(r.ok ? 'تم الحفظ السحابي ' + new Date().toLocaleTimeString('ar-EG') : 'تعذر الحفظ السحابي (' + r.status + ')');
+  } catch(e){ setSync('تعذر الحفظ السحابي') }
+}
+async function cloudSync(){
+  if (!AUTH_ON || !sess || !sess.verified) return;
+  try {
+    const t = await getTok();
+    const r = await net('GET', FSURL(), {'Authorization': 'Bearer ' + t});
+    if (r.status === 404){ LS.set('dataTs', Date.now()); await cloudPush(); return }
+    if (!r.ok){ setSync('تعذر المزامنة (' + r.status + ')'); return }
+    const f = r.json().fields;
+    const remote = f && f.json ? JSON.parse(f.json.stringValue) : null;
+    const lt = LS.get('dataTs', 0);
+    if (remote && remote.ts > lt){
+      invs = remote.inv || []; assets = remote.assets || []; fxMan = remote.fxMan || {};
+      LS.set('inv', invs); LS.set('assets', assets); LS.set('fxMan', fxMan); LS.set('dataTs', remote.ts);
+      renderAll(); setSync('تمت المزامنة من السحابة');
+    } else if (lt > (remote ? remote.ts : 0)) await cloudPush();
+    else setSync('البيانات محدّثة');
+  } catch(e){ setSync('تعذر المزامنة') }
+}
+
+/* ===== العملات ===== */
+const CURS = {USD: {n: 'دولار', s: '$'}, AED: {n: 'درهم', s: 'د.إ'}, SAR: {n: 'ريال', s: 'ر.س'}};
+function rate(c){
+  const m = Number(fxMan[c]);
+  if (m > 0) return m;
+  const a = prices && prices.fx ? Number(prices.fx[c]) : 0;
+  return a > 0 ? a : 0;
+}
+function renderFx(){
+  const rb = $('fx-rates'); rb.innerHTML = '';
+  Object.keys(CURS).forEach(c => {
+    const row = el('div', 'row');
+    const auto = prices && prices.fx && Number(prices.fx[c]) > 0 ? fmt2(prices.fx[c]) : '--';
+    row.appendChild(el('span', '', CURS[c].n + ' (تلقائي: ' + auto + ')'));
+    const inp = el('input', 'fxin'); inp.type = 'number'; inp.step = 'any'; inp.inputMode = 'decimal';
+    inp.placeholder = 'سعرك'; inp.value = Number(fxMan[c]) > 0 ? fxMan[c] : '';
+    inp.onchange = () => {
+      const v = Number(inp.value);
+      if (v > 0) fxMan[c] = v; else delete fxMan[c];
+      LS.set('fxMan', fxMan); touch(); renderFx();
+    };
+    row.appendChild(inp); rb.appendChild(row);
+  });
+  const list = $('fx-list'); list.innerHTML = '';
+  assets.slice().sort((a, b) => b.id - a.id).forEach(x => {
+    const c = el('div', 'card'), r = rate(x.c);
+    const top = el('div', 'row');
+    top.appendChild(el('b', '', fmt2(x.a) + ' ' + CURS[x.c].n));
+    const del = el('button', 'del', 'حذف'); del.onclick = () => delAsset(x.id);
+    top.appendChild(del); c.appendChild(top);
+    c.insertAdjacentHTML('beforeend',
+      '<div class="row"><span>بالجنيه</span><b>' + (r ? fmt(x.a * r) + ' ج' : '--') + '</b></div>' +
+      '<div class="mut">سعر الصرف: ' + (r ? fmt2(r) : 'غير متاح، اكتب سعر يدوي فوق') + '</div>');
+    if (x.n){ const n = el('div', 'mut', x.n); c.appendChild(n) }
+    list.appendChild(c);
+  });
+}
+function addAsset(){
+  const a = Number($('f-a').value);
+  if (!(a > 0)){ alert('اكتب المبلغ'); return }
+  assets.push({id: Date.now(), c: $('f-c').value, a: a, n: $('f-n').value.trim(), d: today()});
+  LS.set('assets', assets); touch();
+  $('f-a').value = ''; $('f-n').value = ''; renderFx();
+}
+function delAsset(id){
+  if (!confirm('حذف المبلغ ده؟')) return;
+  assets = assets.filter(x => x.id !== id); LS.set('assets', assets); touch(); renderFx();
+}
+
+/* ===== الملخص والزكاة ===== */
+function goldTotals(){
+  const t = {paid: 0, value: 0, resale: 0, g: {21: 0, 24: 0}};
+  invs.forEach(inv => inv.items.forEach(it => {
+    const ic = itemCalc(it);
+    t.paid += it.t; t.value += ic.value; t.resale += ic.resale; t.g[it.k] += ic.g;
+  }));
+  return t;
+}
+function renderSummary(){
+  if (!$('s-gold')) return;
+  const L = live(), t = goldTotals(), pl = plInfo(t.paid, t.value);
+  const g = $('s-gold');
+  g.className = 'card inv' + (L && invs.length ? (pl.diff >= 0 ? ' win' : ' loss') : '');
+  g.innerHTML = '<b>١) إجمالي الذهب</b><hr>' +
+    '<div class="row"><span>عيار 21</span><b>' + fmt2(t.g[21]) + ' جرام</b></div>' +
+    '<div class="row"><span>عيار 24</span><b>' + fmt2(t.g[24]) + ' جرام</b></div>' +
+    '<div class="row"><span>اللي دفعته</span><b>' + fmt(t.paid) + ' ج</b></div>' +
+    '<div class="row"><span>قيمته الآن</span><b>' + (L ? fmt(t.value) + ' ج' : '--') + '</b></div>' +
+    '<div class="row"><span>الصافي</span><b class="big ' + pl.cls + '">' + (L && invs.length ? pl.txt : '--') + '</b></div>' +
+    '<div class="' + pl.cls + '">' + (L && invs.length ? pl.lbl : '') + '</div>';
+
+  let fxEgp = 0, fxHtml = '<b>٢) العملات بالجنيه</b><hr>', any = false, missing = false;
+  Object.keys(CURS).forEach(c => {
+    const sum = assets.filter(x => x.c === c).reduce((s, x) => s + x.a, 0);
+    if (!(sum > 0)) return;
+    any = true;
+    const r = rate(c);
+    if (!r) missing = true;
+    fxEgp += sum * r;
+    fxHtml += '<div class="row"><span>' + fmt2(sum) + ' ' + CURS[c].n + ' × ' + (r ? fmt2(r) : '--') + '</span><b>' + (r ? fmt(sum * r) + ' ج' : '--') + '</b></div>';
+  });
+  if (!any) fxHtml += '<div class="mut">مفيش عملات مسجّلة. ضيفها من تاب "عملات".</div>';
+  if (missing) fxHtml += '<div class="warn">في عملة سعر صرفها غير متاح، اكتبه يدوي في تاب "عملات".</div>';
+  $('s-fx').innerHTML = fxHtml;
+
+  const total = (L ? t.value : 0) + fxEgp;
+  $('s-total').innerHTML = '<b>٣) المجموع الإجمالي</b><hr>' +
+    '<div class="row"><span>الذهب (سعر السوق)</span><span>' + (L ? fmt(t.value) : '--') + ' ج</span></div>' +
+    '<div class="row"><span>العملات</span><span>' + fmt(fxEgp) + ' ج</span></div>' +
+    '<div class="row"><span>الإجمالي</span><b class="big">' + fmt(total) + ' ج</b></div>';
+
+  const NISAB_G = 85, nisab = price(24) * NISAB_G;
+  const due = L && nisab > 0 && total >= nisab;
+  const zg = due ? t.value * 0.025 : 0, zf = due ? fxEgp * 0.025 : 0;
+  $('s-zakat').innerHTML = '<b>٤) زكاة المال</b><hr>' +
+    '<div class="row"><span>النصاب (85 جرام عيار 24)</span><span>' + (nisab ? fmt(nisab) + ' ج' : '--') + '</span></div>' +
+    '<div class="row"><span>إجمالي أموالك</span><span>' + fmt(total) + ' ج</span></div>' +
+    (due
+      ? '<div class="g">✅ بلغت النصاب</div>' +
+        '<div class="row"><span>الزكاة المستحقة (2.5%)</span><b class="big">' + fmt(zg + zf) + ' ج</b></div>' +
+        '<div class="mut">من الذهب: ' + fmt(zg) + ' ج | من العملات: ' + fmt(zf) + ' ج</div>'
+      : '<div class="mut">' + (L ? 'لم تبلغ النصاب، فلا زكاة حالياً.' : 'السعر غير متاح الآن.') + '</div>') +
+    '<div class="mut" style="margin-top:8px">الزكاة بتجب بعد مرور سنة هجرية كاملة على ملكية المال. الحساب تقديري، وراجع دار الإفتاء لو عليك ديون أو حالة خاصة.</div>';
+
+  $('acct').textContent = sess ? 'الحساب: ' + sess.email : (AUTH_ON ? '' : 'تسجيل الدخول غير مُفعّل بعد');
+  $('logout-box').style.display = AUTH_ON && sess ? '' : 'none';
+}
+
+function renderAll(){ renderPrices(); renderHold(); renderProd(); renderFx(); renderSummary() }
+
+renderAll(); load();
 setInterval(load, 5 * 60 * 1000);
+authInit();
+
 </script>
 </body>
 </html>
