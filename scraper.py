@@ -15,8 +15,8 @@ SOURCES = [
     {
         "name": "edahabapp",
         "url": "https://edahabapp.com/",
-        "k24": r"الذهب عيار\s*24\s+([\d,]+)\s*جنيه",
-        "k21": r"الذهب عيار\s*21\s+([\d,]+)\s*جنيه",
+        "k24": r"الذهب عيار\s*24\s+([\d,]+)\s*جنيه\s+([\d,]+)\s*جنيه",
+        "k21": r"الذهب عيار\s*21\s+([\d,]+)\s*جنيه\s+([\d,]+)\s*جنيه",
     },
 ]
 
@@ -29,6 +29,7 @@ def fetch(src):
     for key in ("k21", "k24"):
         m = re.search(src[key], text)
         out[key] = int(m.group(1).replace(",", "")) if m else None
+        out["b" + key[1:]] = int(m.group(2).replace(",", "")) if m else None
     return out
 
 
@@ -62,7 +63,8 @@ def main():
     if os.path.exists("prices.json"):
         try:
             old = json.load(open("prices.json", encoding="utf-8"))
-            if int(old.get("karat_21", 0)) == v["k21"] and int(old.get("karat_24", 0)) == v["k24"]:
+            if (int(old.get("karat_21", 0)) == v["k21"] and int(old.get("karat_24", 0)) == v["k24"]
+                    and old.get("karat_21_buy") == v["b21"] and old.get("karat_24_buy") == v["b24"]):
                 print("الأسعار لم تتغير")
                 return
         except Exception:
@@ -73,6 +75,8 @@ def main():
         "source": name,
         "karat_21": v["k21"],
         "karat_24": v["k24"],
+        "karat_21_buy": v["b21"],
+        "karat_24_buy": v["b24"],
     }
     with open("prices.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
