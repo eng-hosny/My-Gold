@@ -1,8 +1,143 @@
 {
-  "updated": "لم تُحدَّد بعد",
-  "making_charges": {
-    "21": { "default": 0 },
-    "24": { "default": 0 }
+ "updated": "2026-12-04",
+ "making_charges": {
+  "21": {
+   "default": 0
   },
-  "sell_spread": { "21": 0, "24": 0 }
+  "24": {
+   "default": 0
+  }
+ },
+ "sell_spread": {
+  "21": 0,
+  "24": 0
+ },
+ "products": [
+  {
+   "group": "bars",
+   "company": "BTC",
+   "name": "سبيكة 1 جرام",
+   "grams": 1,
+   "karat": 24,
+   "making": null,
+   "refund": null
+  },
+  {
+   "group": "bars",
+   "company": "BTC",
+   "name": "سبيكة 2.5 جرام",
+   "grams": 2.5,
+   "karat": 24,
+   "making": null,
+   "refund": null
+  },
+  {
+   "group": "bars",
+   "company": "BTC",
+   "name": "سبيكة 5 جرام",
+   "grams": 5,
+   "karat": 24,
+   "making": null,
+   "refund": null
+  },
+  {
+   "group": "bars",
+   "company": "BTC",
+   "name": "سبيكة 10 جرام",
+   "grams": 10,
+   "karat": 24,
+   "making": null,
+   "refund": null
+  },
+  {
+   "group": "bars",
+   "company": "BTC",
+   "name": "سبيكة 20 جرام",
+   "grams": 20,
+   "karat": 24,
+   "making": 82,
+   "refund": 28.5
+  },
+  {
+   "group": "bars",
+   "company": "BTC",
+   "name": "سبيكة 31.1 جرام",
+   "grams": 31.1,
+   "karat": 24,
+   "making": 81,
+   "refund": 28.5
+  },
+  {
+   "group": "bars",
+   "company": "BTC",
+   "name": "سبيكة 50 جرام",
+   "grams": 50,
+   "karat": 24,
+   "making": 79,
+   "refund": 28.5
+  },
+  {
+   "group": "bars",
+   "company": "BTC",
+   "name": "سبيكة 100 جرام",
+   "grams": 100,
+   "karat": 24,
+   "making": 77,
+   "refund": 28.5
+  },
+  {
+   "group": "coins",
+   "company": "BTC",
+   "name": "ربع جنيه",
+   "grams": 2,
+   "karat": 21,
+   "making": 87,
+   "refund": 24
+  },
+  {
+   "group": "coins",
+   "company": "BTC",
+   "name": "نصف جنيه",
+   "grams": 4,
+   "karat": 21,
+   "making": 82,
+   "refund": 24
+  },
+  {
+   "group": "coins",
+   "company": "BTC",
+   "name": "جنيه ذهب",
+   "grams": 8,
+   "karat": 21,
+   "making": 77,
+   "refund": 24
+  },
+  {
+   "group": "coins",
+   "company": "BTC",
+   "name": "2.5 جنيه",
+   "grams": 20,
+   "karat": 21,
+   "making": 68,
+   "refund": 24
+  },
+  {
+   "group": "coins",
+   "company": "BTC",
+   "name": "5 جنيهات",
+   "grams": 40,
+   "karat": 21,
+   "making": 64,
+   "refund": 24
+  },
+  {
+   "group": "coins",
+   "company": "BTC",
+   "name": "10 جنيهات",
+   "grams": 80,
+   "karat": 21,
+   "making": 62,
+   "refund": 24
+  }
+ ]
 }
