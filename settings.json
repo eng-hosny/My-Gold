@@ -19,8 +19,8 @@
    "name": "سبيكة 1 جرام",
    "grams": 1,
    "karat": 24,
-   "making": null,
-   "refund": null
+   "making": 187,
+   "refund": 28.5
   },
   {
    "group": "bars",
@@ -28,8 +28,8 @@
    "name": "سبيكة 2.5 جرام",
    "grams": 2.5,
    "karat": 24,
-   "making": null,
-   "refund": null
+   "making": 112,
+   "refund": 28.5
   },
   {
    "group": "bars",
@@ -37,8 +37,8 @@
    "name": "سبيكة 5 جرام",
    "grams": 5,
    "karat": 24,
-   "making": null,
-   "refund": null
+   "making": 87,
+   "refund": 28.5
   },
   {
    "group": "bars",
@@ -46,8 +46,8 @@
    "name": "سبيكة 10 جرام",
    "grams": 10,
    "karat": 24,
-   "making": null,
-   "refund": null
+   "making": 84,
+   "refund": 28.5
   },
   {
    "group": "bars",
