@@ -93,7 +93,8 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
 <div id="p-fx" class="pg">
   <div class="card">
     <b>أسعار الصرف (جنيه)</b>
-    <div class="mut">تلقائي من السوق. لو عايز سعرك أنت اكتبه، وسيبه فاضي للتلقائي.</div>
+    <div class="mut">لو عايز سعرك أنت اكتبه، وسيبه فاضي للتلقائي.</div>
+    <div class="mut" id="fx-src"></div>
     <div id="fx-rates"></div>
   </div>
   <div class="card">
@@ -210,8 +211,17 @@ async function livePrices(){
   const a = g(24), b = g(21);
   if (!a || !b) return null;
   if (!(a[0] > 500 && b[0] > 500) || Math.abs(a[0] / b[0] - 8 / 7) > 0.04) return null;
-  return {updated_at: new Date().toISOString(), source: 'edahabapp-live', live: true,
-          karat_21: b[0], karat_24: a[0], karat_21_buy: b[1], karat_24_buy: a[0] ? a[1] : 0};
+  const out = {updated_at: new Date().toISOString(), source: 'edahabapp-live', live: true,
+          karat_21: b[0], karat_24: a[0], karat_21_buy: b[1], karat_24_buy: a[1]};
+  const fx = {};
+  ['USD', 'AED', 'SAR'].forEach(c => {
+    const m = t.match(new RegExp('\\b' + c + '\\b\\s+[^\\d]{0,40}?([\\d,]+(?:\\.\\d+)?)\\s*جنيه'));
+    if (m) fx[c] = Number(m[1].replace(/,/g, ''));
+  });
+  if (fx.USD > 20 && fx.USD < 500 && Math.abs(fx.AED * 3.6725 / fx.USD - 1) < 0.05 && Math.abs(fx.SAR * 3.75 / fx.USD - 1) < 0.05){
+    out.fx = fx; out.fx_live = true;
+  }
+  return out;
 }
 
 async function load(){
@@ -221,6 +231,7 @@ async function load(){
   try { liveP = await livePrices() } catch(e){}
   const base = fileP && Number(fileP.karat_21) > 0 ? fileP : null;
   const p = liveP ? Object.assign({}, base || prices || {}, liveP) : base;
+  if (p && liveP && !liveP.fx_live) p.fx_live = false;
   if (p && Number(p.karat_21) > 0 && Number(p.karat_24) > 0){
     if (!p.fx && prices && prices.fx) p.fx = prices.fx;
     prices = p; LS.set('prices', p);
@@ -746,6 +757,7 @@ function rate(c){
   return a > 0 ? a : 0;
 }
 function renderFx(){
+  $('fx-src').textContent = 'المصدر التلقائي: ' + (prices && prices.fx_live ? 'موقع eDahab مباشرة (السوق الرسمي)' : 'ملف GitHub (قد يتأخر)');
   const rb = $('fx-rates'); rb.innerHTML = '';
   Object.keys(CURS).forEach(c => {
     const row = el('div', 'row');
