@@ -113,6 +113,13 @@ hr{border:0;border-top:1px solid var(--bd);margin:10px 0}
   <div class="card" id="s-gold"></div>
   <div class="card" id="s-fx"></div>
   <div class="card" id="s-total"></div>
+  <div class="card" id="s-chart">
+    <b>تطور المجموع الإجمالي</b>
+    <div class="chips" id="ch-rng" style="margin-top:8px"></div>
+    <div class="mut" id="ch-tip" style="min-height:18px"></div>
+    <div id="ch-box"></div>
+    <div id="ch-note" class="mut"></div>
+  </div>
   <div class="card" id="s-zakat"></div>
   <div class="card">
     <div class="mut" id="acct"></div>
@@ -234,9 +241,10 @@ async function load(){
   if (p && liveP && !liveP.fx_live) p.fx_live = false;
   if (p && Number(p.karat_21) > 0 && Number(p.karat_24) > 0){
     if (!p.fx && prices && prices.fx) p.fx = prices.fx;
-    prices = p; LS.set('prices', p);
+    prices = p; LS.set('prices', p); snapLocal();
     fetchedAt = new Date().toISOString(); LS.set('fetchedAt', fetchedAt);
   } else ok = false;
+  try { const hj = await getJson('history.json'); if (hj && Array.isArray(hj.points)){ hist = hj; LS.set('hist', hj) } } catch(e){}
   try {
     const s = await getJson('settings.json');
     settings = s; LS.set('settings', s);
@@ -493,36 +501,49 @@ function saveInv(){
 
 /* سبائك BTC والجنيهات */
 const bprice = k => prices ? Number(prices['karat_' + k + '_buy']) || 0 : 0;
+const openProd = new Set();
 function renderProd(){
   const box = $('prod-list'); box.innerHTML = '';
-  $('prod-note').textContent = 'المصنعيات آخر تعديل: ' + (settings.updated || '--') + '. سعر الجرام من السوق، والمصنعية من الشركة.';
+  $('prod-note').textContent = 'المصنعيات آخر تعديل: ' + (settings.updated || '--') + '. اضغط على أي منتج لعرض التفاصيل.';
   const groups = [['bars', 'سبائك BTC (عيار 24)'], ['coins', 'الجنيهات الذهب (عيار 21)']];
   const prods = settings.products || [];
   groups.forEach(([g, title]) => {
     const items = prods.filter(x => x.group === g);
     if (!items.length) return;
-    const t = document.createElement('div'); t.className = 'mut'; t.style.margin = '10px 4px 6px'; t.textContent = title;
-    box.appendChild(t);
+    box.appendChild(Object.assign(el('div', 'mut', title), {style: 'margin:10px 4px 6px'}));
     items.forEach(x => {
-      const p = price(x.karat), b = bprice(x.karat);
+      const p = price(x.karat), b = bprice(x.karat), key = g + '|' + x.name;
       const hasMk = x.making !== null && x.making !== undefined;
       const hasRf = hasMk && x.refund !== null && x.refund !== undefined && b > 0;
       const total = x.grams * (p + (hasMk ? Number(x.making) : 0));
       const resale = hasRf ? x.grams * (b + Number(x.refund)) : 0;
-      const c = document.createElement('div'); c.className = 'card';
-      const nm = document.createElement('b'); nm.textContent = x.name;
-      c.appendChild(nm);
-      const d = document.createElement('div');
-      d.innerHTML =
+      const c = el('div', 'card'); c.style.padding = '10px 14px';
+      const head = el('div', 'row head'); head.style.margin = '0';
+      const left = el('span', '');
+      const tot = el('b', '', p ? fmt(total) + ' ج' : '--');
+      const chev = el('span', 'chev' + (openProd.has(key) ? ' open' : ''), ' ▾');
+      left.append(tot, chev);
+      head.append(el('b', '', x.name), left);
+      c.appendChild(head);
+      const slide = el('div', 'slide'), inner = el('div', 'inner');
+      inner.style.paddingTop = '8px';
+      inner.innerHTML =
         '<div class="row"><span>مصنعية الجرام</span><b>' + (hasMk ? fmt2(x.making) + ' ج' : 'غير مُدخلة') + '</b></div>' +
-        '<div class="row"><span>' + (hasMk ? 'السعر شامل المصنعية والضريبة' : 'السعر بدون مصنعية') + '</span><b class="big">' + (p ? fmt(total) + ' ج' : '--') + '</b></div>' +
+        '<div class="row"><span>' + (hasMk ? 'السعر شامل المصنعية والضريبة' : 'السعر بدون مصنعية') + '</span><b>' + (p ? fmt(total) + ' ج' : '--') + '</b></div>' +
         '<div class="row"><span>سعر إعادة البيع</span><b>' + (hasRf ? fmt(resale) + ' ج' : '--') + '</b></div>' +
         (hasRf ? '<div class="row"><span>الفرق لو بعت فوراً</span><b class="r">' + fmt(total - resale) + ' ج</b></div>' : '');
-      c.appendChild(d); box.appendChild(c);
+      slide.appendChild(inner); c.appendChild(slide);
+      head.onclick = () => {
+        const o = openProd.has(key);
+        if (o) openProd.delete(key); else openProd.add(key);
+        chev.classList.toggle('open', !o);
+        slide.style.maxHeight = o ? '0' : slide.scrollHeight + 'px';
+      };
+      box.appendChild(c);
+      if (openProd.has(key)) slide.style.maxHeight = slide.scrollHeight + 'px';
     });
   });
 }
-
 
 /* ===== الشبكة (عن طريق الأندرويد لو متاح) ===== */
 const _pend = {}; let _nid = 0;
@@ -855,6 +876,99 @@ function renderSummary(){
 
   $('acct').textContent = sess ? 'الحساب: ' + sess.email : (AUTH_ON ? '' : 'تسجيل الدخول غير مُفعّل بعد');
   $('logout-box').style.display = AUTH_ON && sess ? '' : 'none';
+  renderChart();
+}
+
+/* ===== رسم تطور المجموع ===== */
+let hist = LS.get('hist', {points: []});
+let histLocal = LS.get('histLocal', []);
+let chartDays = LS.get('chartDays', 7);
+const RANGES = [[1, '24 ساعة'], [7, 'أسبوع'], [30, 'شهر'], [90, '3 شهور'], [182, '6 شهور'], [365, 'سنة']];
+const slotKey = ms => Math.floor((ms - new Date(ms).getTimezoneOffset() * 60000) / 21600000);
+const dstr = ms => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const autoFx = c => prices && prices.fx ? Number(prices.fx[c]) || 0 : 0;
+
+function snapLocal(){
+  if (!live()) return;
+  const now = Date.now(), k = slotKey(now);
+  if (histLocal.length && slotKey(histLocal[histLocal.length - 1].ms) >= k) return;
+  if ((hist.points || []).some(p => slotKey(Date.parse(p.t)) === k)) return;
+  histLocal.push({ms: now, k21: price(21), k24: price(24), usd: autoFx('USD') || null, aed: autoFx('AED') || null, sar: autoFx('SAR') || null});
+  while (histLocal.length > 1500) histLocal.shift();
+  LS.set('histLocal', histLocal);
+}
+function histPoints(){
+  const arr = (hist.points || []).map(p => ({ms: Date.parse(p.t), k21: p.k21, k24: p.k24, usd: p.usd, aed: p.aed, sar: p.sar}))
+    .concat(histLocal).filter(p => p.ms > 0 && p.k21 > 0 && p.k24 > 0).sort((a, b) => a.ms - b.ms);
+  const out = [], seen = new Set();
+  arr.forEach(p => { const k = slotKey(p.ms); if (!seen.has(k)){ seen.add(k); out.push(p) } });
+  return out;
+}
+function totalAt(p){
+  const ds = dstr(p.ms); let v = 0;
+  invs.forEach(inv => { if (inv.d <= ds) inv.items.forEach(it => { v += it.w * it.q * (String(it.k) === '21' ? p.k21 : p.k24) }) });
+  assets.forEach(a => { if ((a.d || '0000-00-00') <= ds){ v += a.a * (p[a.c.toLowerCase()] || rate(a.c)) } });
+  return v;
+}
+function renderChart(){
+  const box = $('ch-box'); if (!box) return;
+  const rg = $('ch-rng'); rg.innerHTML = '';
+  RANGES.forEach(([d, n]) => {
+    const b = el('button', 'chip' + (d === chartDays ? ' on' : ''), n);
+    b.onclick = () => { chartDays = d; LS.set('chartDays', d); renderChart() };
+    rg.appendChild(b);
+  });
+  box.innerHTML = ''; $('ch-tip').textContent = '';
+  if (!live()){ $('ch-note').textContent = 'السعر غير متاح الآن.'; return }
+  const now = Date.now(), from = now - chartDays * 86400000;
+  let pts = histPoints().filter(p => p.ms >= from).map(p => ({ms: p.ms, v: totalAt(p)}));
+  pts.push({ms: now, v: totalAt({ms: now, k21: price(21), k24: price(24), usd: rate('USD'), aed: rate('AED'), sar: rate('SAR')})});
+  if (!pts.some(p => p.v > 0)){ $('ch-note').textContent = 'ضيف فواتير أو عملات عشان يظهر الرسم.'; return }
+  pts = pts.slice(pts.findIndex(p => p.v > 0));
+  if (pts.length < 2){ $('ch-note').textContent = 'الرسم لسه بيتكوّن، بتتسجل نقطة كل 6 ساعات.'; return }
+
+  const W = 340, H = 190, L = 56, R = 10, T = 12, B = 24;
+  const vs = pts.map(p => p.v), mn0 = Math.min(...vs), mx0 = Math.max(...vs);
+  const pad = (mx0 - mn0) * 0.12 || mx0 * 0.01 || 1;
+  const mn = Math.max(0, mn0 - pad), mx = mx0 + pad, t0 = pts[0].ms, t1 = pts[pts.length - 1].ms;
+  const X = ms => L + (t1 === t0 ? 0 : (ms - t0) / (t1 - t0)) * (W - L - R);
+  const Y = v => T + (1 - (v - mn) / (mx - mn)) * (H - T - B);
+  const up = pts[pts.length - 1].v >= pts[0].v, col = up ? 'var(--g)' : 'var(--r)';
+  const lab = ms => chartDays <= 1
+    ? new Date(ms).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})
+    : new Date(ms).toLocaleDateString('en-GB', {day: 'numeric', month: 'numeric'});
+  let s = '<svg id="ch-svg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;direction:ltr;touch-action:pan-y;display:block">';
+  for (let i = 0; i < 4; i++){
+    const v = mn + (mx - mn) * i / 3, y = Y(v);
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="var(--bd)" stroke-width="1"/>' +
+         '<text x="' + (L - 5) + '" y="' + (y + 3) + '" text-anchor="end" font-size="9" fill="var(--mut)">' + fmt(v) + '</text>';
+  }
+  [0, 0.5, 1].forEach(f => {
+    const ms = t0 + (t1 - t0) * f;
+    s += '<text x="' + X(ms) + '" y="' + (H - 6) + '" text-anchor="' + (f === 0 ? 'start' : f === 1 ? 'end' : 'middle') + '" font-size="9" fill="var(--mut)">' + lab(ms) + '</text>';
+  });
+  s += '<polyline fill="none" stroke="' + col + '" stroke-width="2.2" stroke-linejoin="round" points="' +
+       pts.map(p => X(p.ms).toFixed(1) + ',' + Y(p.v).toFixed(1)).join(' ') + '"/>';
+  s += '<line id="ch-vl" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--mut)" stroke-dasharray="3" style="display:none"/>' +
+       '<circle id="ch-mk" r="4" fill="' + col + '" style="display:none"/></svg>';
+  box.innerHTML = s;
+  const svg = $('ch-svg'), vl = $('ch-vl'), mk = $('ch-mk');
+  const showAt = i => {
+    const p = pts[i];
+    vl.setAttribute('x1', X(p.ms)); vl.setAttribute('x2', X(p.ms)); vl.style.display = '';
+    mk.setAttribute('cx', X(p.ms)); mk.setAttribute('cy', Y(p.v)); mk.style.display = '';
+    $('ch-tip').textContent = new Date(p.ms).toLocaleString('ar-EG', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' — ' + fmt(p.v) + ' ج';
+  };
+  const onPtr = ev => {
+    const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W;
+    let best = 0, bd = 1e9;
+    pts.forEach((p, i) => { const d = Math.abs(X(p.ms) - x); if (d < bd){ bd = d; best = i } });
+    showAt(best);
+  };
+  svg.addEventListener('pointerdown', onPtr); svg.addEventListener('pointermove', onPtr);
+  showAt(pts.length - 1);
+  const pl = plInfo(pts[0].v, pts[pts.length - 1].v);
+  $('ch-note').innerHTML = 'التغير خلال الفترة: <b class="' + pl.cls + '">' + pl.txt + '</b><br>الرسم بيوضح قيمة اللي كنت تملكه في كل وقت بأسعار ذلك الوقت (نقطة كل 6 ساعات).';
 }
 
 function renderAll(){ renderPrices(); renderHold(); renderProd(); renderFx(); renderSummary() }
