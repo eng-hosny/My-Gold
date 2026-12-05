@@ -95,6 +95,33 @@ nav button.on{color:var(--ac);text-shadow:0 0 12px rgba(226,177,60,.55)}
 .flash{animation:flash 1.8s ease}
 @keyframes flash{0%{box-shadow:0 0 0 0 rgba(226,177,60,.9)}35%{box-shadow:0 0 0 9px rgba(226,177,60,.3),var(--shadow)}100%{box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.35)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== شاشة الخزنة (القفل) ===== */
+.vault{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;text-align:center;
+  background:radial-gradient(620px 430px at 50% 26%,rgba(226,177,60,.30),transparent 66%),rgba(10,8,4,.40);
+  -webkit-backdrop-filter:blur(28px) saturate(1.15);backdrop-filter:blur(28px) saturate(1.15)}
+.vault.on{display:flex;animation:fadeIn .2s ease both}
+body.locked .pg,body.locked header,body.locked nav,body.locked #syncbar,body.locked .modal{filter:blur(18px)}
+.vwrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px;color:#f3ead6;max-width:340px}
+.vbar{animation:glowp 3.2s ease-in-out infinite}
+@keyframes glowp{0%,100%{filter:drop-shadow(0 0 16px rgba(226,177,60,.4))}50%{filter:drop-shadow(0 0 34px rgba(226,177,60,.85))}}
+.shine{animation:shine 3.8s ease-in-out infinite}
+@keyframes shine{0%{transform:translateX(0)}65%,100%{transform:translateX(330px)}}
+.vtitle{font-size:26px;font-weight:800}
+.vsub{color:#cdbb8f;font-size:13px}
+.vault button.fp{width:92px;height:92px;border-radius:50%;padding:0;margin-top:14px;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle,rgba(226,177,60,.22),transparent 70%);border:1px solid rgba(226,177,60,.5);
+  box-shadow:0 0 22px rgba(226,177,60,.45),inset 0 0 18px rgba(226,177,60,.25);animation:fpGlow 2.2s ease-in-out infinite}
+@keyframes fpGlow{0%,100%{box-shadow:0 0 14px rgba(226,177,60,.35),inset 0 0 12px rgba(226,177,60,.2)}50%{box-shadow:0 0 36px rgba(226,177,60,.8),inset 0 0 22px rgba(226,177,60,.4)}}
+.vhint{color:#e8d6a6;font-size:14px}
+.vault .warn{color:#ff9a9a;min-height:18px;font-size:13px}
+.vault button.sec{color:#f0cf7a;border-color:rgba(240,207,122,.6);background:rgba(255,255,255,.06);width:auto}
+label.sw{display:inline-block;position:relative;width:48px;height:28px;margin:0;flex:none}
+.sw input{position:absolute;opacity:0;width:0;height:0}
+.sl{position:absolute;inset:0;border-radius:28px;background:rgba(120,100,60,.35);transition:.2s;box-shadow:inset 0 2px 4px rgba(0,0,0,.25)}
+.sl::before{content:"";position:absolute;width:22px;height:22px;top:3px;left:3px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 2px 4px rgba(0,0,0,.35)}
+.sw input:checked+.sl{background:linear-gradient(135deg,#f6dc8a,#c18f1f)}
+.sw input:checked+.sl::before{transform:translateX(20px)}
 </style>
 </head>
 <body>
@@ -182,6 +209,15 @@ nav button.on{color:var(--ac);text-shadow:0 0 12px rgba(226,177,60,.55)}
     <div id="ch-note" class="mut"></div>
   </div>
   <div class="card" id="s-zakat"></div>
+  <div class="card" id="s-sec">
+    <b>الأمان والخصوصية</b><hr>
+    <div class="row"><span>قفل التطبيق (بصمة / وجه / رقم الموبايل)</span><label class="sw"><input type="checkbox" id="lk-on" onchange="toggleLock(this)"><span class="sl"></span></label></div>
+    <div class="row"><span>يقفل بعد ترك التطبيق</span>
+      <select id="lk-del" onchange="setLockDelay(this.value)" style="width:auto"><option value="0">فوراً</option><option value="60">بعد دقيقة</option><option value="300">بعد 5 دقايق</option><option value="-1">عند فتح التطبيق فقط</option></select></div>
+    <div class="row"><span>حماية الخصوصية (إخفاء المعاينة ومنع لقطات الشاشة)</span><label class="sw"><input type="checkbox" id="lk-pv" onchange="togglePriv(this)"><span class="sl"></span></label></div>
+    <button class="sec" onclick="testLock()">جرّب القفل الآن</button>
+    <div class="mut" id="lk-msg" style="margin-top:6px"></div>
+  </div>
   <div class="card">
     <div class="mut" id="acct"></div>
     <div class="mut" id="sync"></div>
@@ -205,6 +241,28 @@ nav button.on{color:var(--ac);text-shadow:0 0 12px rgba(226,177,60,.55)}
     <div class="row"><button onclick="checkVerified()">تحققت من الإيميل</button><button class="sec" onclick="resendVerify()">إعادة إرسال</button></div>
     <div style="margin-top:10px"><button class="sec" onclick="logout(true)">رجوع</button></div>
   </div>
+</div></div>
+
+<!-- شاشة الخزنة -->
+<div id="vault" class="vault"><div class="vwrap">
+  <div class="vbar"><svg width="200" height="130" viewBox="0 0 200 130"><defs>
+<linearGradient id="vgF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0c75a"/><stop offset=".55" stop-color="#d8a02a"/><stop offset="1" stop-color="#9a6b12"/></linearGradient>
+<linearGradient id="vgT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#f3d27a"/></linearGradient>
+<linearGradient id="vgS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<clipPath id="vgC"><polygon points="62,30 138,30 160,66 40,66"/><polygon points="40,66 160,66 182,112 18,112"/></clipPath></defs>
+<ellipse cx="100" cy="119" rx="84" ry="8" fill="#000" opacity=".45"/>
+<polygon points="40,66 160,66 182,112 18,112" fill="url(#vgF)"/>
+<polygon points="62,30 138,30 160,66 40,66" fill="url(#vgT)"/>
+<polygon points="18,112 182,112 183,116 17,116" fill="#7a540c"/>
+<polygon points="66,80 134,80 140,99 60,99" fill="#b8841c" opacity=".75"/>
+<text x="100" y="95" text-anchor="middle" font-size="16" font-weight="800" fill="#6b4a0a" font-family="serif">999.9</text>
+<g clip-path="url(#vgC)"><g class="shine"><rect x="-70" y="20" width="36" height="110" fill="url(#vgS)" transform="skewX(-20)"/></g></g></svg></div>
+  <div class="vtitle gold-text">الخزنة الذهبية</div>
+  <div class="vsub">بياناتك المالية محمية</div>
+  <button class="fp" id="v-fp" onclick="startAuth()" aria-label="فتح بالبصمة"><svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="url(#gfp)" stroke-width="2.6" stroke-linecap="round"><defs><linearGradient id="gfp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b3"/><stop offset="1" stop-color="#d9a52e"/></linearGradient></defs><path d="M27 52 V38 A5 5 0 0 1 37 38 V52"/><path d="M22 50 V38 A10 10 0 0 1 42 38 V50"/><path d="M17 48 V38 A15 15 0 0 1 47 38 V48"/><path d="M12 46 V38 A20 20 0 0 1 52 38 V46"/><path d="M7 44 V38 A25 25 0 0 1 57 38 V44"/><path d="M32 38 V46" /></svg></button>
+  <div class="vhint">المس البصمة للفتح</div>
+  <div class="warn" id="v-err"></div>
+  <button class="sec" onclick="startAuth()">استخدام رقم الموبايل السري / النقش</button>
 </div></div>
 
 <nav>
@@ -1023,6 +1081,7 @@ function renderSummary(){
       : '<div class="mut">' + (L ? 'لم تبلغ النصاب، فلا زكاة حالياً.' : 'السعر غير متاح الآن.') + '</div>') +
     '<div class="mut" style="margin-top:8px">الزكاة بتجب بعد مرور سنة هجرية كاملة على ملكية المال. الحساب تقديري، وراجع دار الإفتاء لو عليك ديون أو حالة خاصة.</div>';
 
+  renderSecurity();
   $('acct').textContent = sess ? 'الحساب: ' + sess.email : (AUTH_ON ? '' : 'تسجيل الدخول غير مُفعّل بعد');
   $('logout-box').style.display = AUTH_ON && sess ? '' : 'none';
   renderChart();
@@ -1120,8 +1179,72 @@ function renderChart(){
   $('ch-note').innerHTML = 'التغير خلال الفترة: <b class="' + pl.cls + '">' + pl.txt + '</b><br>الرسم بيوضح قيمة اللي كنت تملكه في كل وقت بأسعار ذلك الوقت (نقطة كل 6 ساعات).';
 }
 
+/* ===== القفل: الخزنة الذهبية ===== */
+let lockOn = LS.get('lockOn', false), privOn = LS.get('privOn', true), lockDelay = LS.get('lockDelay', 0);
+let locked = false, leftAt = 0, authBusy = false, authCb = null, lastAuthAt = 0;
+const hasBio = () => !!(window.Android && Android.authenticate);
+function vaultShow(needAuth){ $('vault').classList.add('on'); document.body.classList.add('locked'); if (needAuth) locked = true }
+function vaultHide(){ $('vault').classList.remove('on'); document.body.classList.remove('locked'); locked = false; $('v-err').textContent = '' }
+function applySecure(){ try { if (window.Android && Android.setSecure) Android.setSecure(!!(lockOn && privOn)) } catch(e){} }
+function startAuth(cb){
+  if (authBusy) return;
+  authCb = typeof cb === 'function' ? cb : null;
+  if (!hasBio()){
+    const c = authCb; authCb = null;
+    if (c) c(false, 'القفل بيشتغل داخل تطبيق الأندرويد بس'); else vaultHide();
+    return;
+  }
+  authBusy = true; $('v-err').textContent = '';
+  try { Android.authenticate() } catch(e){ authBusy = false; $('v-err').textContent = 'تعذر فتح التحقق' }
+}
+window.__auth = (ok, msg) => {
+  authBusy = false;
+  if (ok) lastAuthAt = Date.now();
+  const cb = authCb; authCb = null;
+  if (cb){ cb(ok, msg); return }
+  if (ok) vaultHide(); else $('v-err').textContent = msg || 'تعذر التحقق، حاول تاني';
+};
+window.__bg = () => { if (!lockOn || authBusy) return; leftAt = Date.now(); vaultShow(false) };
+window.__fg = () => {
+  if (!lockOn) return;
+  if (authBusy || Date.now() - lastAuthAt < 2500) return;
+  const away = Date.now() - leftAt;
+  const need = locked || lockDelay === 0 || (lockDelay > 0 && away >= lockDelay * 1000);
+  if (need){ vaultShow(true); startAuth() } else vaultHide();
+};
+function lockInit(){
+  if (lockOn && window.Android && Android.canAuth && Android.canAuth() !== 'ok'){ lockOn = false; LS.set('lockOn', false) }
+  applySecure();
+  if (lockOn){ vaultShow(true); setTimeout(startAuth, 400) }
+}
+function secMsg(m){ const e = $('lk-msg'); if (e) e.textContent = m }
+function toggleLock(cb){
+  if (cb.checked){
+    if (!hasBio() || !Android.canAuth){ cb.checked = false; secMsg('القفل بيشتغل داخل تطبيق الأندرويد بس'); return }
+    if (Android.canAuth() !== 'ok'){ cb.checked = false; secMsg('فعّل رقم سري أو نقش أو بصمة من إعدادات الموبايل الأول'); return }
+    secMsg('اتحقق الأول عشان نفعّل القفل...');
+    startAuth((ok) => {
+      if (ok){ lockOn = true; LS.set('lockOn', true); applySecure(); secMsg('✅ تم تفعيل القفل') }
+      else { cb.checked = false; secMsg('لم يتم التحقق، القفل لم يتفعّل') }
+    });
+  } else {
+    lockOn = false; LS.set('lockOn', false); applySecure(); vaultHide(); secMsg('تم إيقاف القفل');
+  }
+}
+function togglePriv(cb){ privOn = cb.checked; LS.set('privOn', privOn); applySecure() }
+function setLockDelay(v){ lockDelay = Number(v); LS.set('lockDelay', lockDelay) }
+function testLock(){
+  if (!lockOn){ secMsg('فعّل القفل الأول'); return }
+  vaultShow(true); startAuth();
+}
+function renderSecurity(){
+  if (!$('lk-on')) return;
+  $('lk-on').checked = lockOn; $('lk-pv').checked = privOn; $('lk-del').value = String(lockDelay);
+}
+
 function renderAll(){ renderPrices(); renderHold(); renderProd(); renderFx(); renderSummary() }
 
+lockInit();
 renderAll(); load();
 setInterval(load, 5 * 60 * 1000);
 authInit();
