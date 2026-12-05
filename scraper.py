@@ -70,6 +70,38 @@ def fetch_fx():
         return None
 
 
+def update_history(v, fx):
+    """نقطة سعر واحدة كل 6 ساعات في history.json (لرسم تطور المجموع)."""
+    try:
+        cairo = ZoneInfo("Africa/Cairo")
+        now = datetime.now(cairo)
+
+        def slot(d):
+            return d.replace(hour=d.hour // 6 * 6, minute=0, second=0, microsecond=0)
+
+        try:
+            hist = json.load(open("history.json", encoding="utf-8"))
+        except Exception:
+            hist = {"v": 1, "points": []}
+        pts = hist.get("points", [])
+        if pts:
+            last = datetime.fromisoformat(pts[-1]["t"]).astimezone(cairo)
+            if slot(last) >= slot(now):
+                return
+        f = fx or {}
+        pts.append({
+            "t": now.isoformat(timespec="seconds"),
+            "k21": v["k21"], "k24": v["k24"],
+            "usd": f.get("USD"), "aed": f.get("AED"), "sar": f.get("SAR"),
+        })
+        hist["points"] = pts[-1500:]
+        with open("history.json", "w", encoding="utf-8") as fh:
+            json.dump(hist, fh, ensure_ascii=False, separators=(",", ":"))
+        print("history: نقطة جديدة، الإجمالي", len(hist["points"]))
+    except Exception as e:
+        print("history فشل:", e)
+
+
 def valid(v):
     a, b = v["k21"], v["k24"]
     if not a or not b:
@@ -104,6 +136,7 @@ def main():
         except Exception:
             old = {}
     fx = v.get("fx") or fetch_fx() or old.get("fx")
+    update_history(v, fx)
     if old:
         try:
             if (int(old.get("karat_21", 0)) == v["k21"] and int(old.get("karat_24", 0)) == v["k24"]
