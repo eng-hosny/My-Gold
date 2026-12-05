@@ -156,6 +156,11 @@ nav button.on svg{stroke-width:2.3}
 .hero-row{display:flex;gap:18px}.hero-row>div{display:flex;flex-direction:column;gap:2px}.hero-row b{font-size:16px}
 .hero-pl{margin-top:10px;font-size:14px;font-weight:700}
 .hero .g{color:#5ee08a}.hero .r{color:#ff8c8c}
+.pbar{height:10px;border-radius:6px;background:var(--seg);overflow:hidden;margin:10px 0 4px}
+.pbar>i{display:block;height:100%;background:linear-gradient(90deg,#f0c75a,#b8860b);transition:width .6s ease}
+.done{margin:12px 0 10px;padding:12px;border-radius:12px;text-align:center;font-weight:800;color:var(--g);background:rgba(21,128,61,.10);border:1px solid rgba(21,128,61,.35)}
+button.reset{width:100%;padding:13px;font-size:15px;background:linear-gradient(135deg,#f6dc8a,#e2b13c 50%,#b8860b);color:#2b1d03}
+details{margin-top:10px}summary{cursor:pointer;color:var(--ac);font-weight:700;padding:6px 0}
 </style>
 </head>
 <body>
@@ -206,6 +211,7 @@ nav button.on svg{stroke-width:2.3}
   <div class="card" id="h-sum"></div>
   </div>
   <div id="sp-vault-fx" class="sp">
+  <div class="card" id="fx-total"></div>
   <div class="card">
     <b>أسعار الصرف (جنيه)</b>
     <div class="mut">لو عايز سعرك أنت اكتبه، وسيبه فاضي للتلقائي.</div>
@@ -215,7 +221,7 @@ nav button.on svg{stroke-width:2.3}
   <div class="card">
     <b>إضافة مبلغ</b>
     <label>العملة</label>
-    <select id="f-c"><option value="USD">دولار أمريكي</option><option value="AED">درهم إماراتي</option><option value="SAR">ريال سعودي</option></select>
+    <select id="f-c"><option value="EGP">جنيه مصري (عملة الأساس 1:1)</option><option value="USD">دولار أمريكي</option><option value="AED">درهم إماراتي</option><option value="SAR">ريال سعودي</option></select>
     <label>المبلغ</label><input id="f-a" type="number" inputmode="decimal" step="any">
     <label>ملاحظة (اختياري)</label><input id="f-n" type="text">
     <div style="margin-top:10px"><button onclick="addAsset()">إضافة</button></div>
@@ -253,6 +259,7 @@ nav button.on svg{stroke-width:2.3}
   </div>
   <div id="sp-sum-zakat" class="sp">
   <div class="card" id="s-zakat"></div>
+  <div class="card" id="s-zk"></div>
   </div>
 </div>
 
@@ -937,7 +944,7 @@ function enterApp(){
   hideAuth();
   const owner = LS.get('dataOwner', null);
   if (owner && owner !== sess.uid){
-    invs = []; assets = []; fxMan = {};
+    invs = []; assets = []; fxMan = {}; zk = {cycle: null, archive: []}; LS.set('zakat', zk);
     LS.set('inv', invs); LS.set('assets', assets); LS.set('fxMan', fxMan); LS.set('dataTs', 0);
   }
   LS.set('dataOwner', sess.uid);
@@ -962,7 +969,7 @@ function authInit(){
 const COLL = 'goldapp';
 const DOCS = () => 'https://firestore.googleapis.com/v1/projects/' + FB.projectId + '/databases/(default)/documents';
 const FSURL = () => DOCS() + '/' + COLL + '/' + sess.uid;
-const payload = () => JSON.stringify({ts: LS.get('dataTs', 0), inv: invs, assets: assets, fxMan: fxMan});
+const payload = () => JSON.stringify({ts: LS.get('dataTs', 0), inv: invs, assets: assets, fxMan: fxMan, zakat: zk});
 let pushT = null;
 function fsErr(r){
   const j = r.json(), m = (j.error && (j.error.status || j.error.message)) || '';
@@ -996,6 +1003,7 @@ async function cloudPush(){
 }
 function adopt(remote){
   invs = remote.inv || []; assets = remote.assets || []; fxMan = remote.fxMan || {};
+  zk = remote.zakat || {cycle: null, archive: []}; LS.set('zakat', zk);
   LS.set('inv', invs); LS.set('assets', assets); LS.set('fxMan', fxMan); LS.set('dataTs', remote.ts || Date.now());
   renderAll();
 }
@@ -1032,17 +1040,35 @@ async function cloudRestore(){
 document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudSync() });
 
 /* ===== العملات ===== */
-const CURS = {USD: {n: 'دولار', s: '$'}, AED: {n: 'درهم', s: 'د.إ'}, SAR: {n: 'ريال', s: 'ر.س'}};
+const CURS = {EGP: {n: 'جنيه مصري', s: 'ج.م'}, USD: {n: 'دولار', s: '$'}, AED: {n: 'درهم', s: 'د.إ'}, SAR: {n: 'ريال', s: 'ر.س'}};
 function rate(c){
+  if (c === 'EGP') return 1;
   const m = Number(fxMan[c]);
   if (m > 0) return m;
   const a = prices && prices.fx ? Number(prices.fx[c]) : 0;
   return a > 0 ? a : 0;
 }
+function renderFxTotal(){
+  const box = $('fx-total'); if (!box) return;
+  let html = '<b>إجمالي العملات بالجنيه</b><hr>', total = 0, any = false;
+  Object.keys(CURS).forEach(c => {
+    const sum = assets.filter(x => x.c === c).reduce((s, x) => s + x.a, 0);
+    if (!(sum > 0)) return;
+    any = true; const r = rate(c); total += sum * r;
+    html += '<div class="row"><span>' + fmt2(sum) + ' ' + CURS[c].n + (c === 'EGP' ? ' (1:1)' : '') + '</span><b>' + (r ? fmt(sum * r) + ' ج.م' : '--') + '</b></div>';
+  });
+  if (!any) html += '<div class="mut">مفيش مبالغ مسجّلة.</div>';
+  html += '<hr><div class="row"><span>الإجمالي</span><b class="big">' + fmt(total) + ' ج.م</b></div>';
+  box.innerHTML = html;
+}
 function renderFx(){
+  renderFxTotal();
   $('fx-src').textContent = 'المصدر التلقائي: ' + (prices && prices.fx_live ? 'موقع eDahab مباشرة (السوق الرسمي)' : 'ملف GitHub (قد يتأخر)');
   const rb = $('fx-rates'); rb.innerHTML = '';
   Object.keys(CURS).forEach(c => {
+    if (c === 'EGP'){
+      const er = el('div', 'row'); er.appendChild(el('span', '', 'جنيه مصري')); er.appendChild(el('b', '', 'عملة الأساس (1:1)')); rb.appendChild(er); return;
+    }
     const row = el('div', 'row');
     const auto = prices && prices.fx && Number(prices.fx[c]) > 0 ? fmt2(prices.fx[c]) : '--';
     row.appendChild(el('span', '', CURS[c].n + ' (تلقائي: ' + auto + ')'));
@@ -1064,7 +1090,7 @@ function renderFx(){
     top.appendChild(del); c.appendChild(top);
     c.insertAdjacentHTML('beforeend',
       '<div class="row"><span>بالجنيه</span><b>' + (r ? fmt(x.a * r) + ' ج.م' : '--') + '</b></div>' +
-      '<div class="mut">سعر الصرف: ' + (r ? fmt2(r) : 'غير متاح، اكتب سعر يدوي فوق') + '</div>');
+      '<div class="mut">سعر الصرف: ' + (x.c === 'EGP' ? 'عملة الأساس (1:1)' : (r ? fmt2(r) : 'غير متاح، اكتب سعر يدوي فوق')) + '</div>');
     if (x.n){ const n = el('div', 'mut', x.n); c.appendChild(n) }
     list.appendChild(c);
   });
@@ -1131,6 +1157,7 @@ function renderSummary(){
   const NISAB_G = 85, nisab = price(24) * NISAB_G;
   const due = L && nisab > 0 && total >= nisab;
   const zg = due ? t.value * 0.025 : 0, zf = due ? fxEgp * 0.025 : 0;
+  lastZakat = zg + zf;
   $('s-zakat').innerHTML = '<b>٤) زكاة المال</b><hr>' +
     '<div class="row"><span>النصاب (85 جرام عيار 24)</span><span>' + (nisab ? fmt(nisab) + ' ج.م' : '--') + '</span></div>' +
     '<div class="row"><span>إجمالي أموالك</span><span>' + fmt(total) + ' ج.م</span></div>' +
@@ -1141,7 +1168,7 @@ function renderSummary(){
       : '<div class="mut">' + (L ? 'لم تبلغ النصاب، فلا زكاة حالياً.' : 'السعر غير متاح الآن.') + '</div>') +
     '<div class="mut" style="margin-top:8px">الزكاة بتجب بعد مرور سنة هجرية كاملة على ملكية المال. الحساب تقديري، وراجع دار الإفتاء لو عليك ديون أو حالة خاصة.</div>';
 
-  renderSecurity(); renderVaultHero();
+  renderSecurity(); renderVaultHero(); renderZakatTrack();
   $('acct').textContent = sess ? 'الحساب: ' + sess.email : (AUTH_ON ? 'غير مسجّل دخول' : 'تسجيل الدخول غير مُفعّل بعد');
   $('logout-box').style.display = AUTH_ON && sess ? '' : 'none';
   renderChart();
@@ -1302,6 +1329,89 @@ function renderSecurity(){
   $('lk-on').checked = lockOn; $('lk-pv').checked = privOn; $('lk-del').value = String(lockDelay);
 }
 
+
+/* ===== تتبع صرف الزكاة ===== */
+let zk = LS.get('zakat', null) || {cycle: null, archive: []};
+let lastZakat = 0;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const zkSave = () => { LS.set('zakat', zk); touch() };
+const zkPaid = c => c.payments.reduce((s, p) => s + p.a, 0);
+function zkPin(){
+  const v = Number($('zk-amt').value) || Math.round(lastZakat);
+  if (!(v > 0)){ alert('مفيش زكاة مستحقة دلوقتي. اكتب المبلغ يدوي لو عايز تثبّته.'); return }
+  zk.cycle = {pinned: round2(v), pinnedAt: today(), payments: []};
+  zkSave(); renderZakatTrack(true); confirmAnim('تم تثبيت مبلغ الزكاة');
+}
+function zkFillCurrent(){ $('zk-amt').value = lastZakat > 0 ? Math.round(lastZakat) : '' }
+function zkPay(all){
+  const c = zk.cycle; if (!c) return;
+  const rem = round2(c.pinned - zkPaid(c));
+  const a = all ? rem : Number($('zk-pay').value);
+  if (!(a > 0)){ alert('اكتب المبلغ المُخرَج'); return }
+  if (a > rem + 0.005){ alert('المبلغ أكبر من المتبقي (' + fmt(rem) + ' ج.م)'); return }
+  c.payments.push({id: Date.now(), d: today(), a: round2(a), n: all ? '' : (($('zk-note').value || '').trim())});
+  zkSave(); renderZakatTrack(true);
+  confirmAnim(round2(c.pinned - zkPaid(c)) <= 0.005 ? 'تم نفاذ مبلغ الزكاة بالكامل' : 'تم تسجيل الصرف');
+}
+function zkDelPay(id){
+  if (!confirm('حذف دفعة الصرف دي؟')) return;
+  zk.cycle.payments = zk.cycle.payments.filter(p => p.id !== id); zkSave(); renderZakatTrack(true);
+}
+function zkReset(){
+  const c = zk.cycle; if (!c) return;
+  const done = c.pinned - zkPaid(c) <= 0.005;
+  if (!confirm(done ? 'هيتم أرشفة الدورة وبدء دورة زكاة جديدة. متابعة؟' : 'الدورة الحالية لسه فيها متبقي. هيتم أرشفتها وبدء دورة جديدة. متابعة؟')) return;
+  zk.archive.unshift({id: Date.now(), start: c.pinnedAt, end: today(), pinned: c.pinned, paid: round2(zkPaid(c)), items: c.payments});
+  zk.cycle = null; zkSave(); renderZakatTrack(true); confirmAnim('تمت إعادة الضبط');
+}
+function renderZakatTrack(force){
+  const box = $('s-zk'); if (!box) return;
+  if (!force){
+    const a = document.activeElement, i1 = $('zk-amt'), i2 = $('zk-pay');
+    if ((a && (a.id === 'zk-amt' || a.id === 'zk-pay' || a.id === 'zk-note')) || (i1 && i1.value) || (i2 && i2.value)) return;
+  }
+  const c = zk.cycle;
+  let html;
+  if (!c){
+    html = '<b>مبلغ الزكاة المُثبّت</b><hr>' +
+      '<div class="mut">ثبّت مبلغ الزكاة لما تبلغ النصاب، عشان ما يتغيرش مع حركة الأسعار اليومية قبل ما تخرجها.</div>' +
+      '<div class="row"><span>الزكاة المحسوبة حالياً</span><b>' + (lastZakat > 0 ? fmt(lastZakat) + ' ج.م' : 'لم تبلغ النصاب') + '</b></div>' +
+      '<label>المبلغ المُثبّت (ج.م)</label><input id="zk-amt" type="number" inputmode="decimal" step="any" placeholder="' + (lastZakat > 0 ? fmt(lastZakat) : 'اكتب المبلغ') + '">' +
+      '<div class="row" style="margin-top:10px"><button onclick="zkPin()">🔒 النصاب: تثبيت المبلغ</button><button class="sec" onclick="zkFillCurrent()">استخدم المحسوب</button></div>';
+  } else {
+    const paid = zkPaid(c), rem = Math.max(0, round2(c.pinned - paid)), pct = c.pinned ? Math.min(100, paid / c.pinned * 100) : 0, done = rem <= 0.005;
+    html = '<b>تتبع صرف الزكاة</b><hr>' +
+      '<div class="row"><span>مبلغ الزكاة المُثبّت</span><b>' + fmt(c.pinned) + ' ج.م</b></div>' +
+      '<div class="mut">اتثبّت بتاريخ ' + esc(c.pinnedAt) + '</div>' +
+      '<div class="row"><span>المُخرَج</span><b>' + fmt(paid) + ' ج.م</b></div>' +
+      '<div class="row"><span>المتبقي</span><b class="big ' + (done ? 'g' : '') + '">' + fmt(rem) + ' ج.م</b></div>' +
+      '<div class="pbar"><i style="width:' + pct.toFixed(1) + '%"></i></div><div class="mut" style="text-align:center">تم صرف ' + fmt2(pct) + '%</div>';
+    if (done){
+      html += '<div class="done">✅ تم نفاذ مبلغ الزكاة بالكامل</div><button class="reset" onclick="zkReset()">🔄 إعادة ضبط (دورة جديدة)</button>';
+    } else {
+      html += '<label>المبلغ المُخرَج (ج.م)</label><input id="zk-pay" type="number" inputmode="decimal" step="any">' +
+        '<label>ملاحظة (اختياري: لمين / على إيه)</label><input id="zk-note" type="text">' +
+        '<div class="row" style="margin-top:10px"><button onclick="zkPay(false)">تسجيل صرف</button><button class="sec" onclick="zkPay(true)">صرف المتبقي بالكامل</button></div>';
+    }
+    if (c.payments.length){
+      html += '<hr><b>سجل الصرف</b>';
+      c.payments.slice().reverse().forEach(p => {
+        html += '<div class="row"><span>' + esc(p.d) + (p.n ? ' — ' + esc(p.n) : '') + '</span><span><b>' + fmt(p.a) + ' ج.م</b> <button class="del" onclick="zkDelPay(' + p.id + ')">حذف</button></span></div>';
+      });
+    }
+    if (!done) html += '<div style="margin-top:12px"><button class="sec" onclick="zkReset()">بدء دورة زكاة جديدة (أرشفة الحالية)</button></div>';
+  }
+  if (zk.archive.length){
+    html += '<details><summary>سجل الدورات السابقة (' + zk.archive.length + ')</summary>';
+    zk.archive.forEach(a => {
+      html += '<div class="itm"><div class="row"><b>' + esc(a.start) + ' ← ' + esc(a.end) + '</b><span>' + a.items.length + ' دفعة</span></div>' +
+        '<div class="row"><span>المُثبّت</span><span>' + fmt(a.pinned) + ' ج.م</span></div>' +
+        '<div class="row"><span>المُخرَج</span><span>' + fmt(a.paid) + ' ج.م</span></div></div>';
+    });
+    html += '</details>';
+  }
+  box.innerHTML = html;
+}
 function fxTotalEgp(){ return assets.reduce((s, a) => s + a.a * rate(a.c), 0) }
 function renderVaultHero(){
   const box = $('v-hero'); if (!box) return;
