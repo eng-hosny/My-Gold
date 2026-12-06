@@ -281,6 +281,11 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--ac);font-weight:700;p
     <div class="mut" id="sync"></div>
     <div class="row" style="margin-top:8px;flex-wrap:wrap" id="logout-box"><button onclick="cloudNow()">حفظ في السحابة الآن</button><button class="sec" onclick="cloudRestore()">استعادة من السحابة</button><button class="sec" onclick="logout()">تسجيل الخروج</button></div>
   </div>
+  <div class="card" style="text-align:center">
+    <div class="gold-text" style="font-weight:800;font-size:17px">جميع الحقوق محفوظة</div>
+    <div style="margin-top:6px">© <span id="cr-year">2026</span> — م. محمد حسني سيد</div>
+    <div style="margin-top:6px"><a href="mailto:eng_hosnysayed@yahoo.com" dir="ltr" style="color:var(--ac);font-weight:600;text-decoration:none">eng_hosnysayed@yahoo.com</a></div>
+  </div>
 </div>
 
 <!-- تسجيل الدخول -->
@@ -1440,6 +1445,7 @@ function renderMore(){
     '<div style="margin-top:10px"><button onclick="load()">تحديث الآن</button></div>';
   renderSecurity();
   renderSummary();
+  const y = $('cr-year'); if (y) y.textContent = new Date().getFullYear();
 }
 function renderAll(){ renderPrices(); renderHold(); renderProd(); renderFx(); renderSummary(); renderVaultHero(); if ($('p-more').classList.contains('on')) renderMore() }
 
