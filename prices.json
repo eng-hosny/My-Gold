@@ -1,14 +1,14 @@
 {
-  "updated_at": "2026-12-15T09:57:08+02:00",
+  "updated_at": "2026-12-16T05:24:52+02:00",
   "source": "edahabapp",
   "karat_21": 5850,
   "karat_24": 6686,
   "karat_21_buy": 5830,
   "karat_24_buy": 6663,
   "fx": {
-    "USD": 54.37,
-    "AED": 14.81,
-    "SAR": 14.48
+    "USD": 54.29,
+    "AED": 14.78,
+    "SAR": 14.47
   },
   "fx_source": "edahabapp"
 }
