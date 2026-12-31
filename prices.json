@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-30T23:30:22+02:00",
+  "updated_at": "2026-12-31T10:49:00+02:00",
   "source": "edahabapp",
   "karat_21": 5550,
   "karat_24": 6343,
@@ -8,7 +8,7 @@
   "fx": {
     "USD": 53.53,
     "AED": 14.58,
-    "SAR": 14.26
+    "SAR": 14.25
   },
   "fx_source": "edahabapp"
 }
